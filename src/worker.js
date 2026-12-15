@@ -1,6 +1,9 @@
 const J = (d, s = 200) => Response.json(d, { status: s });
 const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
-const KEYS = ['LLM_URL', 'LLM_MODEL', 'LLM_KEY', 'TTS_PROVIDER', 'TTS_URL', 'TTS_MODEL', 'TTS_KEY'];
+const KEYS = ['LLM_URL', 'LLM_MODEL', 'LLM_KEY', 'TTS_PROVIDER', 'TTS_URL', 'TTS_MODEL', 'TTS_KEY', 'TTS_AUDIO'];
+const trim = u => u.replace(/\/+$/, '');
+const llmUrl = u => /completions$/.test(u) ? u : trim(u).replace(/\/v1$/, '') + '/v1/chat/completions';
+const ttsUrl = (u, fish) => /\/(speech|tts)$/.test(u) ? u : trim(u).replace(/\/v1$/, '') + (fish ? '/v1/tts' : (/fish\.audio/.test(u) ? '/compat' : '') + '/v1/audio/speech');
 export function merge(a, b) {            // 按书合并，updated 新者胜
   const out = { ...a };
   for (const [id, v] of Object.entries(b)) if (!out[id] || v.updated > out[id].updated) out[id] = v;
@@ -63,28 +66,49 @@ async function api(req, env, url) {
     const html = new TextDecoder(cs ? (/big5/i.test(cs) ? 'big5' : 'gb18030') : 'utf-8').decode(buf);
     return J({ html, url: target.href });
   }
+  if (p === '/api/models' || p === '/api/voices') {
+    const t = url.searchParams.get('t') === 'LLM' ? 'LLM' : 'TTS';
+    const base = trim(c(t + '_URL')).replace(/\/(v1\/)?(compat\/)?(chat\/completions|audio\/speech|tts)$/, '').replace(/\/(compat|v1)$/, '').replace(/\/compat$/, '');
+    const to = p === '/api/voices' ? 'https://api.fish.audio/model?page_size=10&sort_by=score&language=zh&title=' + encodeURIComponent(url.searchParams.get('q') || '') : base + '/v1/models';
+    if (p === '/api/voices' && !/^https:\/\/api\.fish\.audio/.test(c('TTS_URL'))) return J({ error: '音色搜索仅支持 Fish Audio' }, 400);
+    const r = await fetch(to, { headers: { authorization: 'Bearer ' + key_(t) } });
+    if (!r.ok) return J({ error: '接口返回 ' + r.status }, 502);
+    const d = await r.json();
+    return J((d.data || d.items || []).map(x => ({ id: x.id || x._id, name: x.title || x.id })));
+  }
+  if (p === '/api/cache') {
+    let cursor, n = 0, size = 0;
+    do {
+      const l = await env.R2.list({ prefix: 'tts/', cursor });
+      n += l.objects.length; l.objects.forEach(o => size += o.size);
+      if (req.method === 'DELETE' && l.objects.length) await env.R2.delete(l.objects.map(o => o.key));
+      cursor = l.truncated ? l.cursor : undefined;
+    } while (cursor);
+    return J({ n, size });
+  }
   if (p === '/api/llm') {
     const { messages } = await req.json();
     if (!key_('LLM')) return J({ error: '请先在设置里填写 LLM 密钥' }, 400);
-    const r = await fetch(c('LLM_URL'), { method: 'POST', headers: { authorization: 'Bearer ' + key_('LLM'), 'content-type': 'application/json' },
+    const r = await fetch(llmUrl(c('LLM_URL')), { method: 'POST', headers: { authorization: 'Bearer ' + key_('LLM'), 'content-type': 'application/json' },
       body: JSON.stringify({ model: c('LLM_MODEL'), messages, temperature: 0 }) });
     if (!r.ok) return J({ error: 'LLM ' + r.status + ' ' + (await r.text()).slice(0, 200) }, 502);
     return J({ text: (await r.json()).choices[0].message.content });
   }
   if (p === '/api/tts') {
-    const { text, voice, tone } = await req.json();
+    const { text, voice, tone, speed = 1, keep = true } = await req.json();
+    const format = c('TTS_AUDIO') || 'mp3', type = { wav: 'audio/wav', opus: 'audio/ogg' }[format] || 'audio/mpeg';
     const fish = c('TTS_PROVIDER') === 'fish';
-    const key = 'tts/' + await sha(JSON.stringify([c('TTS_URL'), c('TTS_MODEL'), text, voice, tone]));
+    const key = 'tts/' + await sha(JSON.stringify([c('TTS_URL'), c('TTS_MODEL'), text, voice, tone, speed, format]));
     const hit = await env.R2.get(key);
-    if (hit) return new Response(hit.body, { headers: { 'content-type': 'audio/mpeg' } });
-    const body = fish ? { text: tone ? `[${tone}] ${text}` : text, reference_id: voice || undefined, format: 'mp3' }
-      : { model: c('TTS_MODEL'), input: text, voice: voice || 'alloy', response_format: 'mp3', ...(tone && /gpt-/.test(c('TTS_MODEL')) ? { instructions: tone } : {}) };
+    if (hit) return new Response(hit.body, { headers: { 'content-type': type } });
+    const body = fish ? { text: tone ? `[${tone}] ${text}` : text, reference_id: voice || undefined, format, prosody: { speed } }
+      : { model: c('TTS_MODEL'), input: text, voice: voice || 'alloy', response_format: format, speed, ...(tone && /gpt-/.test(c('TTS_MODEL')) ? { instructions: tone } : {}) };
     if (!key_('TTS')) return J({ error: '请先在设置里填写 TTS 密钥' }, 400);
-    const r = await fetch(c('TTS_URL'), { method: 'POST', headers: { authorization: 'Bearer ' + key_('TTS'), 'content-type': 'application/json', ...(fish ? { model: c('TTS_MODEL') } : {}) }, body: JSON.stringify(body) });
+    const r = await fetch(ttsUrl(c('TTS_URL'), fish), { method: 'POST', headers: { authorization: 'Bearer ' + key_('TTS'), 'content-type': 'application/json', ...(fish ? { model: c('TTS_MODEL') } : {}) }, body: JSON.stringify(body) });
     if (!r.ok) return J({ error: 'TTS ' + r.status + ' ' + (await r.text()).slice(0, 200) }, 502);
     const audio = await r.arrayBuffer();
-    await env.R2.put(key, audio);
-    return new Response(audio, { headers: { 'content-type': 'audio/mpeg' } });
+    if (keep) await env.R2.put(key, audio);
+    return new Response(audio, { headers: { 'content-type': type } });
   }
   return J({ error: 'not found' }, 404);
 }
