@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id), PAGE = 40, BATCH = 20;
-const S = Object.assign({ pass: '', engine: 'browser', voices: 'alloy,nova,onyx,shimmer,echo', rate: 1, fs: 19, sleep: 0, lh: 1.9, theme: 'day', flip: 'scroll', follow: true, auto: true, narr: false, match: true, keys: true, keep: true, retry: 2, vol: 1, tspeed: 1, bvoice: '', brate: 1, bpitch: 1, subs: '' }, JSON.parse(localStorage.cfg || '{}'));
-let lib = {}, cur = null, paras = [], playing = 0, run = 0, stopAt = 0, audio = new Audio(), wake = null, stopWait = null;
+const S = Object.assign({ pass: '', engine: 'browser', voices: 'alloy,nova,onyx,shimmer,echo', rate: 1, fs: 19, sleep: 0, lh: 1.9, theme: 'day', flip: 'scroll', follow: true, auto: true, narr: false, match: true, keys: true, keep: true, retry: 2, vol: 1, tspeed: 1, bvoice: '', brate: 1, bpitch: 1, subs: '', autoplay: false, pre: false, float: true }, JSON.parse(localStorage.cfg || '{}'));
+let seg = 0, lib = {}, cur = null, paras = [], playing = 0, run = 0, stopAt = 0, audio = new Audio(), wake = null, stopWait = null;
 const say = t => $('msg').textContent = t;
 
 // ---------- 本地缓存与云同步 ----------
@@ -176,7 +176,7 @@ function render() {
   const start = Math.floor(cur.pos / PAGE) * PAGE;
   $('text').replaceChildren(...paras.slice(start, start + PAGE).map((t, k) => {
     const p = document.createElement('p'); p.textContent = t; p.dataset.i = start + k;
-    p.onclick = () => { const was = playing; stop(); go(start + k); if (was) play(); };
+    p.ondblclick = () => { const was = playing; stop(); go(start + k); if (was) play(); };
     return p;
   }));
   hi();
@@ -224,7 +224,7 @@ function analyze(start) {
 const voiceList = () => S.voices.split(/[,，]/).map(s => s.trim()).filter(Boolean);
 function voiceOf(who) {
   cur.voices ||= {};
-  if (cur.voices[who] == null) {
+  if (!cur.voices[who]) {
     const v = voiceList(), n = Object.keys(cur.voices).filter(k => k !== '旁白').length;
     cur.voices[who] = who === '旁白' ? v[0] || '' : v[1 + n % Math.max(1, v.length - 1)] || v[0] || '';
     touch(); roles();
@@ -257,7 +257,7 @@ const clips = new Map();
 function clip(s) {
   const voice = voiceOf(s.who), speed = S.tspeed * (cur.cast?.[s.who] || 1), k = JSON.stringify([say_(s.t), voice, s.tone, speed]);
   if (!clips.has(k)) {
-    const job = post('tts', { text: say_(s.t), voice, tone: s.tone, speed, keep: S.keep }).then(r => r.blob()).then(URL.createObjectURL);
+    const job = post('tts', { text: say_(s.t), voice, tone: s.tone, speed, keep: S.keep, book: cur.id }).then(r => r.blob()).then(URL.createObjectURL);
     job.catch(() => clips.delete(k));
     clips.set(k, job);
     if (clips.size > 30) { const [old, j] = clips.entries().next().value; clips.delete(old); j.then(URL.revokeObjectURL, () => {}); }
@@ -292,7 +292,8 @@ async function play() {
       if (mine !== run) return;
       paint(segs);
       if (at - start > BATCH - 6 && paras[start + BATCH]) analyze(start + BATCH).catch(() => {});
-      for (let i = 0; i < segs.length; i++) {
+      for (let i = seg; i < segs.length; i++) {
+        seg = i;
         const s = segs[i];
         if (!/[\p{L}\p{N}]/u.test(s.t)) continue;
         voiceOf(s.who);
@@ -305,14 +306,14 @@ async function play() {
       }
       if (!S.auto || stopAt && Date.now() > stopAt) break;
       if (at >= paras.length - 1) { if (!(await more())) break; if (mine !== run) return; }
-      go(at + 1);
+      seg = 0; go(at + 1);
     }
     if (mine === run) stop();
   } catch (e) { if (mine === run) { stop(); say('朗读中断：' + e.message); } }
 }
 
 // ---------- 事件 ----------
-const jump = i => { const was = playing; stop(); go(i); if (was) play(); };
+const jump = i => { const was = playing; stop(); seg = 0; go(i); if (was) play(); };
 $('play').onclick = () => { if (playing) return stop(); if (S.engine === 'cloud') { audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='; audio.play().catch(() => {}); } play(); };
 $('back').onclick = () => jump(cur.pos - 1);
 $('fwd').onclick = () => jump(cur.pos + 1);
@@ -351,7 +352,7 @@ addEventListener('scroll', () => {              // 手动阅读时记录进度
   }, 300);
 });
 addEventListener('keydown', e => {
-  if (!cur || !S.keys || $('dlg').open || $('cast').open || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (!cur || !S.keys || $('dlg').open || $('pv').open || !$('login').hidden || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const act = {
     ' ': () => $('play').click(), ArrowLeft: () => jump(cur.pos - 1), ArrowRight: () => jump(cur.pos + 1),
@@ -368,8 +369,8 @@ $('q').onkeydown = e => { if (e.key !== 'Enter' || !e.target.value) return; cons
 $('file').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { say('读取中…'); await addBook(f.name.replace(/\.\w+$/, ''), await readFile(f)); } catch (x) { say('导入失败：' + x.message); } e.target.value = ''; };
 $('add').onclick = async () => { try { say('抓取中…'); const c = await scrape($('url').value.trim()); await addBook(c.title, c.title + '\n' + c.text, { next: c.next, seen: [c.url] }); } catch (e) { say('抓取失败：' + e.message); } };
 const apply = () => { const r = document.documentElement; r.style.setProperty('--fs', S.fs + 'px'); r.style.setProperty('--lh', S.lh); r.dataset.theme = S.theme; };
-const fields = ['pass', 'engine', 'voices', 'rate', 'sleep', 'auto', 'narr', 'match', 'keys', 'keep', 'retry', 'vol', 'tspeed', 'bvoice', 'brate', 'bpitch', 'subs'];
-const AI = ['LLM_URL', 'LLM_MODEL', 'LLM_KEY', 'TTS_PROVIDER', 'TTS_URL', 'TTS_MODEL', 'TTS_KEY', 'TTS_AUDIO'];
+const fields = ['pass', 'engine', 'voices', 'rate', 'sleep', 'auto', 'narr', 'match', 'keys', 'keep', 'autoplay', 'pre', 'float', 'retry', 'vol', 'tspeed', 'bvoice', 'brate', 'bpitch', 'subs'];
+const AI = ['LLM_URL', 'LLM_MODEL', 'LLM_KEY', 'TTS_PROVIDER', 'TTS_URL', 'TTS_MODEL', 'TTS_KEY', 'TTS_AUDIO', 'SEARCH_KEY'];
 let loaded = null;
 async function loadAI() {
   loaded = null; AI.forEach(k => $(k).value = '');
@@ -389,7 +390,7 @@ $('save').onclick = async () => { stop(); fields.forEach(k => { const el = $(k);
   } catch (e) { $('cmsg').textContent = '保存失败：' + e.message; return; }
   $('dlg').close(); sync(); };
 document.onvisibilitychange = sync; window.ononline = sync; setInterval(sync, 60000);
-(async () => { apply(); lib = (await db('get', 'lib')) || {}; shelf(); if (!S.pass) $('cfg').click(); else sync(); })();
+(async () => { apply(); lib = (await db('get', 'lib')) || {}; shelf(); boot(); })();
 
 for (const k of ['fs', 'lh', 'theme', 'flip', 'follow']) { const el = $(k), c = el.type === 'checkbox'; c ? el.checked = S[k] : el.value = S[k]; el.oninput = () => { S[k] = c ? el.checked : el.type === 'range' ? +el.value : el.value; keep(); }; }
 $('lookBtn').onclick = () => $('look').hidden = !$('look').hidden;

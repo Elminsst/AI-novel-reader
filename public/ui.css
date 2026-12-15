@@ -1,0 +1,15 @@
+:root{--ac:#b8447a}:root[data-theme=night]{--ac:#ff6fa0}
+button,.file{cursor:pointer;transition:transform .12s,filter .2s}button:hover,.file:hover{filter:brightness(1.08);border-color:var(--ac)}button:active{transform:scale(.95)}
+.book button:first-child:hover{transform:translateY(-4px)}
+.bar{position:fixed;left:0;right:0;background:var(--card);z-index:1;padding:8px 10px;display:flex;gap:6px;box-shadow:0 0 12px #0002;transition:transform .25s,visibility .25s}
+#top{top:0}#top input{flex:1}footer.bar{display:block;bottom:0;text-align:center}.tabs button{flex:1;border:0;padding:8px 0}
+body:not(.menu) #top{transform:translateY(-110%);visibility:hidden}body:not(.menu) footer{transform:translateY(110%);visibility:hidden}
+.reading main{padding:40px 22px 90px}
+#look{z-index:3;animation:in .2s}@keyframes in{from{opacity:0;transform:translateX(20px)}}#drawer{z-index:3}
+#fab{position:fixed;right:10px;top:35%;z-index:2;display:grid;grid-template-columns:repeat(2,40px);gap:4px;padding:6px;border-radius:16px;background:var(--card);box-shadow:0 4px 18px #0005;touch-action:none}
+#fab button{height:40px;padding:0;border:0}#fab.min{grid-template-columns:40px;border-radius:50%}#fab.min button:not(:last-child){display:none}#fab .grip{grid-column:1/-1;text-align:center;cursor:move;opacity:.5}
+#dlg{width:min(96vw,760px);max-height:94vh}.card{border:1px solid #8884;border-radius:14px;padding:14px;margin:12px 0}.card h3{margin:0 0 10px;color:var(--ac)}
+.card label.row{justify-content:space-between}.card label.row>input:not([type=checkbox]),.card label.row>select{flex:1 1 220px;min-width:0}input[type=range]{accent-color:var(--ac)}
+.sw{display:flex;gap:10px;align-items:center;margin:9px 0}.sw input{appearance:none;width:40px;height:22px;border-radius:11px;background:#8887;padding:0;position:relative;border:0}.sw input:after{content:"";position:absolute;width:18px;height:18px;top:2px;left:2px;border-radius:50%;background:#fff;transition:.2s}.sw input:checked{background:var(--ac)}.sw input:checked:after{left:20px}
+#presets button{flex:1}.icons{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}.icons p{margin:0;border:1px solid #8883;border-radius:8px;padding:8px;font-size:13px}
+#login{position:fixed;inset:0;z-index:9;background:var(--bg);display:grid;place-items:center}#lf{display:grid;gap:10px;text-align:center;background:var(--card);padding:32px;border-radius:18px;box-shadow:0 8px 30px #0003;width:min(80vw,300px)}

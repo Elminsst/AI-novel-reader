@@ -1,6 +1,6 @@
 const J = (d, s = 200) => Response.json(d, { status: s });
 const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
-const KEYS = ['LLM_URL', 'LLM_MODEL', 'LLM_KEY', 'TTS_PROVIDER', 'TTS_URL', 'TTS_MODEL', 'TTS_KEY', 'TTS_AUDIO'];
+const KEYS = ['LLM_URL', 'LLM_MODEL', 'LLM_KEY', 'TTS_PROVIDER', 'TTS_URL', 'TTS_MODEL', 'TTS_KEY', 'TTS_AUDIO', 'SEARCH_KEY'];
 const trim = u => u.replace(/\/+$/, '');
 const llmUrl = u => /completions$/.test(u) ? u : trim(u).replace(/\/v1$/, '') + '/v1/chat/completions';
 const ttsUrl = (u, fish) => /\/(speech|tts)$/.test(u) ? u : trim(u).replace(/\/v1$/, '') + (fish ? '/v1/tts' : (/fish\.audio/.test(u) ? '/compat' : '') + '/v1/audio/speech');
@@ -76,10 +76,20 @@ async function api(req, env, url) {
     const d = await r.json();
     return J((d.data || d.items || []).map(x => ({ id: x.id || x._id, name: x.title || x.id })));
   }
+  if (p === '/api/search') {
+    const key = c('SEARCH_KEY');
+    if (!key) return J({ results: [] });
+    const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
+      body: JSON.stringify({ query: String((await req.json()).query).slice(0, 200), max_results: 5 }) });
+    if (!r.ok) return J({ error: '搜索接口返回 ' + r.status }, 502);
+    return J({ results: ((await r.json()).results || []).map(x => ({ title: x.title, content: String(x.content).slice(0, 800), url: x.url })) });
+  }
   if (p === '/api/cache') {
+    const book = url.searchParams.get('book') || '';
+    if (book && !/^[\w-]+$/.test(book)) return J({ error: '书籍 ID 无效' }, 400);
     let cursor, n = 0, size = 0;
     do {
-      const l = await env.R2.list({ prefix: 'tts/', cursor });
+      const l = await env.R2.list({ prefix: book ? `tts/${book}/` : 'tts/', cursor });
       n += l.objects.length; l.objects.forEach(o => size += o.size);
       if (req.method === 'DELETE' && l.objects.length) await env.R2.delete(l.objects.map(o => o.key));
       cursor = l.truncated ? l.cursor : undefined;
@@ -95,10 +105,10 @@ async function api(req, env, url) {
     return J({ text: (await r.json()).choices[0].message.content });
   }
   if (p === '/api/tts') {
-    const { text, voice, tone, speed = 1, keep = true } = await req.json();
+    const { text, voice, tone, speed = 1, keep = true, book } = await req.json();
     const format = c('TTS_AUDIO') || 'mp3', type = { wav: 'audio/wav', opus: 'audio/ogg' }[format] || 'audio/mpeg';
     const fish = c('TTS_PROVIDER') === 'fish';
-    const key = 'tts/' + await sha(JSON.stringify([c('TTS_URL'), c('TTS_MODEL'), text, voice, tone, speed, format]));
+    const key = `tts/${/^[\w-]+$/.test(book) ? book : '_'}/` + await sha(JSON.stringify([c('TTS_URL'), c('TTS_MODEL'), text, voice, tone, speed, format]));
     const hit = await env.R2.get(key);
     if (hit) return new Response(hit.body, { headers: { 'content-type': type } });
     const body = fish ? { text: tone ? `[${tone}] ${text}` : text, reference_id: voice || undefined, format, prosody: { speed } }
