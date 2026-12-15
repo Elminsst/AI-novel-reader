@@ -56,3 +56,5 @@ button,.file,#text{touch-action:manipulation}
 
 .cast,.head{display:grid;grid-template-columns:5em minmax(0,1fr) 5em auto;gap:6px;align-items:center;margin:6px 0}.head{font-size:12px;opacity:.7}.ops{display:flex;gap:4px;flex-wrap:wrap}.tip{margin:6px 0}
 @media(max-width:600px){.cast,.head{grid-template-columns:4em minmax(0,1fr) 4.5em}.ops{grid-column:1/-1}.head b:last-child{display:none}}
+.role{border:1px solid #8884;border-radius:12px;padding:10px;margin:10px 0}.rtop{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}.role .ops{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.muted{opacity:.65;font-size:12px}
+.rate{display:flex;gap:6px;align-items:center;font-size:12px}.rate input[type=number]{width:4.5em}.rate input[type=range]{width:7em}.vrow{display:flex;gap:6px;align-items:center;justify-content:space-between;border-top:1px solid #8883;padding:8px 0}.vrow div{flex:1;min-width:0}

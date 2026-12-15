@@ -72,6 +72,24 @@ async function api(req, env, url) {
     const html = new TextDecoder(cs ? (/big5/i.test(cs) ? 'big5' : 'gb18030') : 'utf-8').decode(buf);
     return J({ html, url: target.href });
   }
+  if (p === '/api/vlib') {   // Fish 公开音色库（不需要密钥，避免无效密钥导致 401）
+    const q = url.searchParams, id = q.get('id');
+    const toV = x => ({ id: x._id, title: x.title || x._id, tags: (x.tags || []).slice(0, 5), sample: x.samples?.[0]?.audio || '', lang: x.visibility !== 'private' ? x.languages?.[0] || '' : '', n: x.task_count || 0 });
+    if (id) {
+      if (!/^[0-9a-f]{32}$/i.test(id)) return J({ error: '声音 ID 格式不对' }, 400);
+      const r = await fetch('https://api.fish.audio/model/' + id);
+      return r.ok ? J({ items: [toV(await r.json())], total: 1 }) : J({ error: r.status === 404 ? '未找到该声音' : '查询失败 ' + r.status }, 502);
+    }
+    const u = new URL('https://api.fish.audio/model');
+    u.searchParams.set('page_size', '20'); u.searchParams.set('page_number', String(+q.get('page') || 1)); u.searchParams.set('sort_by', 'score');
+    if (q.get('language')) u.searchParams.set('language', q.get('language'));
+    if (q.get('title')) u.searchParams.set('title', q.get('title').slice(0, 60));
+    q.getAll('tag').filter(t => t && t !== 'unknown').slice(0, 6).forEach(t => u.searchParams.append('tag', t));
+    const r = await fetch(u);
+    if (!r.ok) return J({ error: 'Fish 声音库搜索失败（' + r.status + '）' }, 502);
+    const d = await r.json();
+    return J({ items: (d.items || []).filter(x => x?._id).map(toV), total: +d.total || 0 });
+  }
   if (p === '/api/models' || p === '/api/voices') {
     const t = url.searchParams.get('t') === 'LLM' ? 'LLM' : 'TTS';
     const base = trim(c(t + '_URL')).replace(/\/(v1\/)?(compat\/)?(chat\/completions|audio\/speech|tts)$/, '').replace(/\/(compat|v1)$/, '').replace(/\/compat$/, '');
