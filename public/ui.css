@@ -33,3 +33,5 @@ body.dual #reader{max-width:1400px}
 :root[data-theme=ink] body{background-image:radial-gradient(ellipse at 85% 10%,#0000000f,transparent 45%),radial-gradient(ellipse at 5% 95%,#0000001a,transparent 40%)}
 :root[data-theme=eink]{--bg:#fff;--fg:#000;--card:#fff;--ac:#333}:root[data-theme=eink] *{animation:none!important;box-shadow:none!important}
 :root[data-theme=blue]{--bg:#0d1726;--fg:#a9bdd6;--card:#152238;--ac:#6ea8ff;color-scheme:dark}
+#ribbon{position:fixed;top:0;right:18px;z-index:1;width:28px;height:42px;padding:0;border:0;border-radius:0;background:#8885;clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%)}
+#ribbon.on{background:var(--ac)}body.menu #ribbon{top:56px}#share button,#share .row{width:100%;margin:4px 0}
