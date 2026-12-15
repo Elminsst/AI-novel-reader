@@ -76,7 +76,7 @@ async function readFile(f) {
 }
 async function scrape(url) {
   const d = await (await api('fetch?url=' + encodeURIComponent(url))).json(), doc = parseHTML(d.html);
-  const link = [...doc.querySelectorAll('a[href],link[rel=next]')].find(a => a.rel === 'next' || /^\s*(下一[章页頁节]|下页|next( chapter)?)\s*[>»→]*\s*$/i.test(a.textContent));
+  const link = [...doc.querySelectorAll('a[href],link[rel=next]')].find(a => a.rel === 'next' || /^\s*[\[（(]?(下一[章页頁节節](节|節)?|下[页頁章]|next( chapter| page)?)[\]）)]?\s*[>»→]*\s*$/i.test(a.textContent) || /^(next|next_url|pb_next)$/i.test(a.id));
   let next = '';
   if (link && !/^(javascript|#)/i.test(link.getAttribute('href'))) next = new URL(link.getAttribute('href'), d.url).href;
   const title = (doc.querySelector('h1') || doc.querySelector('title'))?.textContent.trim() || '网络小说';
