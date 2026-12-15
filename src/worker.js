@@ -1,0 +1,97 @@
+const J = (d, s = 200) => Response.json(d, { status: s });
+const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
+const KEYS = ['LLM_URL', 'LLM_MODEL', 'LLM_KEY', 'TTS_PROVIDER', 'TTS_URL', 'TTS_MODEL', 'TTS_KEY'];
+export function merge(a, b) {            // 按书合并，updated 新者胜
+  const out = { ...a };
+  for (const [id, v] of Object.entries(b)) if (!out[id] || v.updated > out[id].updated) out[id] = v;
+  return out;
+}
+const badHost = h => /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[)|\.(local|internal)$/i.test(h);
+
+async function api(req, env, url) {
+  if (!env.PASS || req.headers.get('authorization') !== 'Bearer ' + encodeURIComponent(env.PASS)) return J({ error: '密码错误' }, 401);
+  const p = url.pathname;
+  const saved = await env.R2.get('cfg.json').then(o => o ? o.json() : {});
+  const c = k => saved[k] || env[k] || '';
+  const view = x => Object.fromEntries(KEYS.map(k => [k, k.endsWith('_KEY') ? !!x(k) : x(k)]));   // 密钥只返回是否已设置
+  if (p === '/api/config') {
+    if (req.method !== 'POST') return J(view(c));
+    const body = await req.json(), next = { ...saved };
+    for (const k of KEYS) if (typeof body[k] === 'string' && body[k].trim()) next[k] = body[k].trim();
+    for (const t of ['LLM', 'TTS']) {
+      const u = next[t + '_URL'];
+      if (u && !/^https:\/\//.test(u)) return J({ error: '接口地址必须以 https:// 开头' }, 400);
+      // 换了接口地址却没填新密钥：清掉旧密钥，避免发给别的服务商
+      if (u && u !== c(t + '_URL') && !body[t + '_KEY']?.trim()) next[t + '_KEY'] = '', next['NO_ENV_' + t] = true;
+      if (body[t + '_KEY']?.trim()) delete next['NO_ENV_' + t];
+    }
+    await env.R2.put('cfg.json', JSON.stringify(next));
+    return J({ ok: 1 });
+  }
+  const key_ = t => saved['NO_ENV_' + t] ? '' : c(t + '_KEY');
+  if (p === '/api/sync' && req.method === 'POST') {
+    const mine = await req.json();
+    for (let i = 0; i < 4; i++) {          // etag 乐观锁，避免多端互相覆盖
+      const o = await env.R2.get('lib.json');
+      const lib = merge(o ? await o.json() : {}, mine);
+      const ok = await env.R2.put('lib.json', JSON.stringify(lib), o ? { onlyIf: { etagMatches: o.etag } } : {});
+      if (ok) return J(lib);
+    }
+    return J({ error: '同步冲突，请重试' }, 409);
+  }
+  const m = p.match(/^\/api\/book\/([\w-]+)$/);
+  if (m) {
+    const key = 'books/' + m[1];
+    if (req.method === 'PUT') { await env.R2.put(key, req.body); return J({ ok: 1 }); }
+    if (req.method === 'DELETE') { await env.R2.delete(key); return J({ ok: 1 }); }
+    const o = await env.R2.get(key);
+    return o ? new Response(o.body) : J({ error: '云端无此书' }, 404);
+  }
+  if (p === '/api/fetch') {
+    let target = new URL(url.searchParams.get('url')), r;
+    for (let i = 0; i < 5; i++) {
+      if (!/^https?:$/.test(target.protocol) || badHost(target.hostname)) return J({ error: '不允许的地址' }, 400);
+      r = await fetch(target, { redirect: 'manual', headers: { 'user-agent': 'Mozilla/5.0', 'accept-language': 'zh-CN,zh' } });
+      const loc = r.headers.get('location');
+      if (r.status < 300 || r.status > 399 || !loc) break;
+      target = new URL(loc, target);
+    }
+    if (!r.ok) return J({ error: '网页返回 ' + r.status }, 502);
+    const buf = await r.arrayBuffer();
+    const head = (r.headers.get('content-type') || '') + new TextDecoder().decode(buf.slice(0, 3000));
+    const cs = /charset=["']?(gbk|gb2312|gb18030|big5)/i.exec(head)?.[1];
+    const html = new TextDecoder(cs ? (/big5/i.test(cs) ? 'big5' : 'gb18030') : 'utf-8').decode(buf);
+    return J({ html, url: target.href });
+  }
+  if (p === '/api/llm') {
+    const { messages } = await req.json();
+    if (!key_('LLM')) return J({ error: '请先在设置里填写 LLM 密钥' }, 400);
+    const r = await fetch(c('LLM_URL'), { method: 'POST', headers: { authorization: 'Bearer ' + key_('LLM'), 'content-type': 'application/json' },
+      body: JSON.stringify({ model: c('LLM_MODEL'), messages, temperature: 0 }) });
+    if (!r.ok) return J({ error: 'LLM ' + r.status + ' ' + (await r.text()).slice(0, 200) }, 502);
+    return J({ text: (await r.json()).choices[0].message.content });
+  }
+  if (p === '/api/tts') {
+    const { text, voice, tone } = await req.json();
+    const fish = c('TTS_PROVIDER') === 'fish';
+    const key = 'tts/' + await sha(JSON.stringify([c('TTS_URL'), c('TTS_MODEL'), text, voice, tone]));
+    const hit = await env.R2.get(key);
+    if (hit) return new Response(hit.body, { headers: { 'content-type': 'audio/mpeg' } });
+    const body = fish ? { text: tone ? `[${tone}] ${text}` : text, reference_id: voice || undefined, format: 'mp3' }
+      : { model: c('TTS_MODEL'), input: text, voice: voice || 'alloy', response_format: 'mp3', ...(tone && /gpt-/.test(c('TTS_MODEL')) ? { instructions: tone } : {}) };
+    if (!key_('TTS')) return J({ error: '请先在设置里填写 TTS 密钥' }, 400);
+    const r = await fetch(c('TTS_URL'), { method: 'POST', headers: { authorization: 'Bearer ' + key_('TTS'), 'content-type': 'application/json', ...(fish ? { model: c('TTS_MODEL') } : {}) }, body: JSON.stringify(body) });
+    if (!r.ok) return J({ error: 'TTS ' + r.status + ' ' + (await r.text()).slice(0, 200) }, 502);
+    const audio = await r.arrayBuffer();
+    await env.R2.put(key, audio);
+    return new Response(audio, { headers: { 'content-type': 'audio/mpeg' } });
+  }
+  return J({ error: 'not found' }, 404);
+}
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    try { return await api(req, env, url); } catch (e) { return J({ error: e.message }, 500); }
+  }
+};

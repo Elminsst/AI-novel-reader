@@ -1,0 +1,8 @@
+{
+  "name": "novel-voice",
+  "private": true,
+  "scripts": {
+    "deploy": "(wrangler r2 bucket create novel-voice || echo 'bucket exists or create skipped') && wrangler deploy"
+  },
+  "devDependencies": { "wrangler": "^4.0.0" }
+}

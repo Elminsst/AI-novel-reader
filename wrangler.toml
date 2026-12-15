@@ -1,0 +1,14 @@
+name = "novel-voice"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+[assets]
+directory = "public"
+[[r2_buckets]]
+binding = "R2"
+bucket_name = "novel-voice"
+[vars]
+LLM_URL = "https://api.openai.com/v1/chat/completions"
+LLM_MODEL = "gpt-4o-mini"
+TTS_PROVIDER = "openai"   # openai（兼容接口）或 fish
+TTS_URL = "https://api.openai.com/v1/audio/speech"   # fish: https://api.fish.audio/v1/tts
+TTS_MODEL = "gpt-4o-mini-tts"
