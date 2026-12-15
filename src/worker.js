@@ -16,7 +16,7 @@ async function api(req, env, url) {
   const p = url.pathname;
   const saved = await env.R2.get('cfg.json').then(o => o ? o.json() : {});
   const c = k => saved[k] || env[k] || '';
-  const view = x => Object.fromEntries(KEYS.map(k => [k, k.endsWith('_KEY') ? !!x(k) : x(k)]));   // 密钥只返回是否已设置
+  const view = x => Object.fromEntries(KEYS.map(k => [k, k.endsWith('_KEY') ? (x(k) ? '…' + String(x(k)).slice(-4) : '') : x(k)]));   // 密钥只返回是否已设置
   if (p === '/api/config') {
     if (req.method !== 'POST') return J(view(c));
     const body = await req.json(), next = { ...saved };
@@ -140,7 +140,7 @@ async function api(req, env, url) {
     if (!key_('LLM')) return J({ error: '请先在设置里填写 LLM 密钥' }, 400);
     const r = await fetch(llmUrl(c('LLM_URL')), { method: 'POST', headers: { authorization: 'Bearer ' + key_('LLM'), 'content-type': 'application/json' },
       body: JSON.stringify({ model: c('LLM_MODEL'), messages, temperature: 0 }) });
-    if (!r.ok) return J({ error: 'LLM ' + r.status + ' ' + (await r.text()).slice(0, 200) }, 502);
+    if (!r.ok) return J({ error: 'LLM ' + r.status + ' ' + (await r.text()).slice(0, 200) + (r.status === 401 ? `（密钥末 4 位 ${key_('LLM').slice(-4)}）` : '') }, 502);
     return J({ text: (await r.json()).choices[0].message.content });
   }
   if (p === '/api/tts') {
@@ -154,7 +154,7 @@ async function api(req, env, url) {
       : { model: c('TTS_MODEL'), input: text, voice: voice || 'alloy', response_format: format, speed, ...(tone && /gpt-/.test(c('TTS_MODEL')) ? { instructions: tone } : {}) };
     if (!key_('TTS')) return J({ error: '请先在设置里填写 TTS 密钥' }, 400);
     const r = await fetch(ttsUrl(c('TTS_URL'), fish), { method: 'POST', headers: { authorization: 'Bearer ' + key_('TTS'), 'content-type': 'application/json', ...(fish ? { model: c('TTS_MODEL') } : {}) }, body: JSON.stringify(body) });
-    if (!r.ok) return J({ error: 'TTS ' + r.status + ' ' + (await r.text()).slice(0, 200) }, 502);
+    if (!r.ok) return J({ error: 'TTS ' + r.status + ' ' + (await r.text()).slice(0, 200) + (r.status === 401 ? `（服务器使用的密钥：末 4 位 ${key_('TTS').slice(-4)}，长度 ${key_('TTS').length}，请与你的 Key 核对）` : '') }, 502);
     const audio = await r.arrayBuffer();
     if (keep) await env.R2.put(key, audio);
     return new Response(audio, { headers: { 'content-type': type } });

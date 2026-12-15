@@ -409,7 +409,7 @@ async function loadAI() {
   loaded = null; AI.forEach(k => $(k).value = '');
   try {
     const d = await (await api('config')).json();
-    for (const k of AI) if (k.endsWith('_KEY')) $(k).placeholder = d[k] ? '密钥已设置，留空则不改' : '填写 API Key'; else $(k).value = d[k] || ({ TTS_PROVIDER: 'openai', TTS_AUDIO: 'mp3' }[k] || '');
+    for (const k of AI) if (k.endsWith('_KEY')) $(k).placeholder = d[k] ? `密钥已设置（${d[k]}），留空则不改` : '填写 API Key'; else $(k).value = d[k] || ({ TTS_PROVIDER: 'openai', TTS_AUDIO: 'mp3' }[k] || '');
     loaded = d; $('cmsg').textContent = '';
   } catch (e) { $('cmsg').textContent = '读取接口配置失败：' + e.message; }
 }

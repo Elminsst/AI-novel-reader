@@ -100,3 +100,14 @@ shelf = () => {
     if (url && d.isConnected) Object.assign(d.firstChild.style, { background: `linear-gradient(#0000,#000a) , url(${url}) center/cover`, textShadow: '0 1px 4px #000', alignItems: 'flex-end' });
   });
 };
+
+// 测试语音接口：先保存当前填写的配置，再合成一句话
+$('ttest').onclick = async () => {
+  $('cmsg').textContent = '测试中…';
+  try {
+    if (loaded) await post('config', Object.fromEntries(AI.map(k => [k, $(k).value])));
+    const blob = await (await post('tts', { text: '你好，这是一段测试语音。', voice: '', tone: '', speed: 1, keep: false, book: '_test' })).blob();
+    new Audio(URL.createObjectURL(blob)).play().catch(() => {});
+    $('cmsg').textContent = '语音接口正常';
+  } catch (e) { $('cmsg').textContent = e.message; }
+};
