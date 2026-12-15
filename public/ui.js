@@ -113,7 +113,7 @@ async function profile(id) {
   } catch (e) { say('角色识别失败：' + e.message + '（可在配音表里重试）'); }
 }
 const added = addBook;
-addBook = async (...x) => { await added(...x); profile(cur.id); };
+addBook = async (...x) => { await added(...x); };
 const safe = f => async () => { try { await f(); } catch (e) { say(e.message); $('cmsg').textContent = e.message; } };
 const baseRoles = roles;
 roles = () => {

@@ -29,7 +29,7 @@ more = async () => {   // 修复旧书：之前没找到下一章的，按目录
   } catch (e) { say(e.message); }
   return moreT();
 };
-async function catalog(start, min = 5) {
+async function catalog(start, min = 5, depth = 0) {
   let url = start, title = '', links = [];
   const done = new Set();
   for (let page = 0; url && page < 30 && !done.has(url); page++) {   // 目录分页最多 30 页
@@ -37,7 +37,11 @@ async function catalog(start, min = 5) {
     const d = await (await api('fetch?url=' + encodeURIComponent(url))).json(), doc = parseHTML(d.html);
     title ||= doc.querySelector('meta[property="og:novel:book_name"],meta[property="og:title"]')?.content || doc.querySelector('h1')?.textContent.trim() || doc.title.split(/[_\-|]/)[0].trim();
     const found = [...doc.querySelectorAll('a[href]')].filter(a => CH.test(a.textContent)).map(a => { try { return new URL(a.getAttribute('href'), d.url).href.split('#')[0]; } catch { return ''; } }).filter(u => /^https?:/.test(u));
-    if (page === 0 && found.length < min) break;
+    if (page === 0 && found.length < min) {
+      const idx = [...doc.querySelectorAll('a[href]')].find(a => /^\s*(查看|全部|完整)?(章节)?(目录|列表)\s*>*\s*$/.test(a.textContent) && !/^(javascript|#)/i.test(a.getAttribute('href')));
+      if (idx && !depth) { const r = await catalog(new URL(idx.getAttribute('href'), d.url).href, 2, 1); return { title: title || r.title, toc: r.toc }; }
+      break;
+    }
     links.push(...found);
     const n = [...doc.querySelectorAll('a[href]')].find(a => /^\s*(下一页|下页)\s*[>»]*\s*$/.test(a.textContent));
     url = n && !/^(javascript|#)/i.test(n.getAttribute('href')) ? new URL(n.getAttribute('href'), d.url).href : '';

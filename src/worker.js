@@ -1,6 +1,6 @@
 const J = (d, s = 200) => Response.json(d, { status: s });
 const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
-const KEYS = ['LLM_URL', 'LLM_MODEL', 'LLM_KEY', 'TTS_PROVIDER', 'TTS_URL', 'TTS_MODEL', 'TTS_KEY', 'TTS_AUDIO', 'SEARCH_KEY'];
+const KEYS = ['LLM_URL', 'LLM_MODEL', 'LLM_KEY', 'TTS_PROVIDER', 'TTS_URL', 'TTS_MODEL', 'TTS_KEY', 'TTS_AUDIO', 'SEARCH_KEY', 'FETCH_PROXY'];
 const trim = u => u.replace(/\/+$/, '');
 const llmUrl = u => /completions$/.test(u) ? u : trim(u).replace(/\/v1$/, '') + '/v1/chat/completions';
 const ttsUrl = (u, fish) => /\/(speech|tts)$/.test(u) ? u : trim(u).replace(/\/v1$/, '') + (fish ? '/v1/tts' : (/fish\.audio/.test(u) ? '/compat' : '') + '/v1/audio/speech');
@@ -54,12 +54,17 @@ async function api(req, env, url) {
     let target = new URL(url.searchParams.get('url')), r;
     for (let i = 0; i < 5; i++) {
       if (!/^https?:$/.test(target.protocol) || badHost(target.hostname)) return J({ error: '不允许的地址' }, 400);
-      r = await fetch(target, { redirect: 'manual', headers: { 'user-agent': 'Mozilla/5.0', 'accept-language': 'zh-CN,zh' } });
+      const proxy = c('FETCH_PROXY'), real = proxy && /^https:\/\//.test(proxy) && proxy.includes('{url}') ? proxy.replace('{url}', encodeURIComponent(target.href)) : target;
+      for (let t = 0; t < 3; t++) {   // 被限流（429/503）时退避重试
+        r = await fetch(real, { redirect: 'manual', headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36', accept: 'text/html,application/xhtml+xml', 'accept-language': 'zh-CN,zh;q=0.9', referer: target.origin + '/' } });
+        if (r.status !== 429 && r.status !== 503) break;
+        await new Promise(ok => setTimeout(ok, Math.min(3000, (+r.headers.get('retry-after') || t + 1) * 1000)));
+      }
       const loc = r.headers.get('location');
       if (r.status < 300 || r.status > 399 || !loc) break;
       target = new URL(loc, target);
     }
-    if (!r.ok) return J({ error: '网页返回 ' + r.status }, 502);
+    if (!r.ok) return J({ error: '网页返回 ' + r.status + (r.status === 429 ? '（站点限制了服务器访问，可稍后重试，或在设置里填写“网页中转地址”）' : '') }, 502);
     const buf = await r.arrayBuffer();
     const head = (r.headers.get('content-type') || '') + new TextDecoder().decode(buf.slice(0, 3000));
     const cs = /charset=["']?(gbk|gb2312|gb18030|big5)/i.exec(head)?.[1];
@@ -83,6 +88,25 @@ async function api(req, env, url) {
       body: JSON.stringify({ query: String((await req.json()).query).slice(0, 200), max_results: 5 }) });
     if (!r.ok) return J({ error: '搜索接口返回 ' + r.status }, 502);
     return J({ results: ((await r.json()).results || []).map(x => ({ title: x.title, content: String(x.content).slice(0, 800), url: x.url })) });
+  }
+  let cm = p.match(/^\/api\/cover\/([\w-]+)$/);
+  if (cm) { const o = await env.R2.get('covers/' + cm[1]); return o ? new Response(o.body, { headers: { 'content-type': o.httpMetadata?.contentType || 'image/jpeg' } }) : J({ error: '无封面' }, 404); }
+  if (p === '/api/cover' && req.method === 'POST') {
+    const { id, title } = await req.json(), key = c('SEARCH_KEY');
+    if (!key || !/^[\w-]+$/.test(id)) return J({ ok: false });
+    const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify({ query: `小说《${String(title).slice(0, 60)}》封面`, include_images: true, max_results: 3 }) });
+    if (!r.ok) return J({ ok: false });
+    for (const img of ((await r.json()).images || []).map(x => x.url || x).slice(0, 5)) try {
+      const u = new URL(img);
+      if (u.protocol !== 'https:' || badHost(u.hostname)) continue;
+      const ir = await fetch(u, { headers: { referer: u.origin + '/' } }), ct = ir.headers.get('content-type') || '';
+      if (!ir.ok || !ct.startsWith('image/')) continue;
+      const buf = await ir.arrayBuffer();
+      if (buf.byteLength > 2.5e6) continue;
+      await env.R2.put('covers/' + id, buf, { httpMetadata: { contentType: ct } });
+      return J({ ok: true });
+    } catch {}
+    return J({ ok: false });
   }
   if (p === '/api/cache') {
     const book = url.searchParams.get('book') || '';
