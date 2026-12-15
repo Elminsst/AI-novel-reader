@@ -106,7 +106,7 @@ for (const t of ['LLM', 'TTS']) {
 }
 look();
 // ---------- 网页阅读模式：提取正文并剔除无关内容 ----------
-const JUNK = /(最新网址|收藏本(站|书)|加入书签|加入书架|手机(版)?(阅读|访问|用户)|请记住|天才一秒|笔趣阁|推荐票|投月票|章节(错误|报错)|本章未完|点击下一页|返回(目录|书页|首页)|上一[章页]|下一[章页]|广告|APP下载|下载.{0,4}APP|www\.|https?:\/\/)/i;
+const JUNK = /(最新网址|收藏本(站|书)|加入书签|加入书架|手机(版)?(阅读|访问|用户)|请记住|天才一秒|笔趣阁|推荐票|投月票|章节(错误|报错)|本章未完|点击下一页|返回(目录|书页|首页)|上一[章页]|下一[章页]|广告|APP下载|年龄确认|我已满|下载.{0,4}APP|www\.|https?:\/\/)/i;
 const clean = t => t.split('\n').map(s => s.trim()).filter(s => s && !(s.length < 80 && JUNK.test(s))).join('\n');
 scrape = async function (url) {
   const d = await (await api('fetch?url=' + encodeURIComponent(url))).json(), doc = parseHTML(d.html);
@@ -129,5 +129,6 @@ scrape = async function (url) {
     text = el ? clean(htmlText(el)) : '';
   }
   if (text.length < 50) throw Error('未识别到正文（可能需要登录或由脚本渲染）');
-  return { title, text, next: next === d.url ? '' : next, url: d.url };
+  const idx = [...doc.querySelectorAll('a[href]')].find(a => /^\s*(章节)?(目录|章节列表)\s*$/.test(a.textContent) && !/^(javascript|#)/i.test(a.getAttribute('href')));
+  return { title, text, next: next === d.url ? '' : next, url: d.url, index: idx ? new URL(idx.getAttribute('href'), d.url).href : '' };
 };

@@ -2,7 +2,7 @@
 const showLogin = m => { $('login').hidden = false; $('le').textContent = m || ''; };
 async function boot() {
   if (!S.pass) return showLogin();
-  try { await api('config'); } catch (e) { if (e.message === '密码错误') return showLogin('密码已失效，请重新输入'); }
+  try { S.ttsUrl = (await (await api('config')).json()).TTS_URL; } catch (e) { if (e.message === '密码错误') return showLogin('密码已失效，请重新输入'); }
   sync();   // 离线时直接用本地缓存
 }
 $('lf').onsubmit = async e => {
@@ -79,6 +79,7 @@ const askJSON = async (system, content) => {
 };
 async function recommend(id, names) {
   const cfg = await (await api('config')).json(), b0 = lib[id], picked = {};
+  names = names.filter(n => n !== '旁白'); S.ttsUrl = cfg.TTS_URL;
   const fish = /fish\.audio/.test(cfg.TTS_URL), used = new Set(Object.entries(b0.voices || {}).filter(([n]) => !names.includes(n)).map(([, v]) => v));
   if (fish) for (const n of names) {
     say('推荐音色：' + n);
@@ -136,3 +137,4 @@ roles = () => {
   info.textContent = cur.info?.summary || '';
   $('roles').prepend(info, bar);
 };
+if (matchMedia('(max-width:600px)').matches) $('fab').classList.add('min');
