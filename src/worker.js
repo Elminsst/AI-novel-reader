@@ -150,10 +150,12 @@ async function api(req, env, url) {
     const key = `tts/${/^[\w-]+$/.test(book) ? book : '_'}/` + await sha(JSON.stringify([c('TTS_URL'), c('TTS_MODEL'), text, voice, tone, speed, format]));
     const hit = await env.R2.get(key);
     if (hit) return new Response(hit.body, { headers: { 'content-type': type } });
+    const fishHost = /fish\.audio/.test(c('TTS_URL')), bare = c('TTS_MODEL').replace(/^fish-audio\//, '');
+    const model = fishHost ? (fish ? bare : 'fish-audio/' + bare) : c('TTS_MODEL');   // Fish 兼容接口要求带 fish-audio/ 前缀
     const body = fish ? { text: tone ? `[${tone}] ${text}` : text, reference_id: voice || undefined, format, prosody: { speed } }
-      : { model: c('TTS_MODEL'), input: text, voice: voice || 'alloy', response_format: format, speed, ...(tone && /gpt-/.test(c('TTS_MODEL')) ? { instructions: tone } : {}) };
+      : { model, input: fishHost && tone ? `[${tone}] ${text}` : text, ...(voice ? { voice } : fishHost ? {} : { voice: 'alloy' }), response_format: format, ...(speed !== 1 ? { speed } : {}), ...(!fishHost && tone && /gpt-/.test(model) ? { instructions: tone } : {}) };
     if (!key_('TTS')) return J({ error: '请先在设置里填写 TTS 密钥' }, 400);
-    const r = await fetch(ttsUrl(c('TTS_URL'), fish), { method: 'POST', headers: { authorization: 'Bearer ' + key_('TTS'), 'content-type': 'application/json', ...(fish ? { model: c('TTS_MODEL') } : {}) }, body: JSON.stringify(body) });
+    const r = await fetch(ttsUrl(c('TTS_URL'), fish), { method: 'POST', headers: { authorization: 'Bearer ' + key_('TTS'), 'content-type': 'application/json', ...(fish ? { model: bare } : {}) }, body: JSON.stringify(body) });
     if (!r.ok) return J({ error: 'TTS ' + r.status + ' ' + (await r.text()).slice(0, 200) + (r.status === 401 ? `（服务器使用的密钥：末 4 位 ${key_('TTS').slice(-4)}，长度 ${key_('TTS').length}，请与你的 Key 核对）` : '') }, 502);
     const audio = await r.arrayBuffer();
     if (keep) await env.R2.put(key, audio);

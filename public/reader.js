@@ -97,7 +97,7 @@ for (const t of ['LLM', 'TTS']) {
     $('cmsg').textContent = '读取模型中…';
     try {
       if (loaded) await post('config', Object.fromEntries(AI.map(k => [k, $(k).value])));   // 先保存刚输入的地址和密钥
-      const list = t === 'TTS' && /fish\.audio/.test($('TTS_URL').value) ? ['s2.1-pro-free', 's2.1-pro', 's1'].map(x => ({ id: x, name: x })) : await (await api('models?t=' + t)).json();
+      const list = t === 'TTS' && /fish\.audio/.test($('TTS_URL').value) ? ['fish-audio/s2.1-pro-free', 'fish-audio/s2.1-pro'].map(x => ({ id: x, name: x })) : await (await api('models?t=' + t)).json();
       sel.replaceChildren(new Option(`请选择模型（共 ${list.length} 个）`, ''), ...list.map(x => new Option(x.name, x.id)));
       sel.value = list.some(x => x.id === $(t + '_MODEL').value) ? $(t + '_MODEL').value : '';
       sel.hidden = !list.length; $('cmsg').textContent = list.length ? '' : '接口没有返回模型，请手动填写'; sel.scrollIntoView({ block: 'center' });
