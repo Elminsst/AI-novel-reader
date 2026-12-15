@@ -258,14 +258,16 @@ function voiceOf(who) {
 function roles() {
   $('roles').replaceChildren(...Object.entries(cur.voices || {}).map(([who, v]) => {
     const d = document.createElement('div'), i = document.createElement('input'), sp = document.createElement('input'), found = document.createElement('div');
-    d.className = 'row'; i.value = v; i.placeholder = '音色 ID'; i.onchange = () => { cur.voices[who] = i.value.trim(); touch(); };
+    d.className = 'cast'; i.value = v; i.placeholder = '音色 ID（留空用默认）'; i.onchange = () => { cur.voices[who] = i.value.trim(); touch(); };
     cur.cast ||= {};
     Object.assign(sp, { type: 'number', min: 0.5, max: 2, step: 0.1, value: cur.cast[who] || 1, title: '语速' }); sp.onchange = () => { cur.cast[who] = +sp.value || 1; touch(); };
-    d.append(who, i, sp,
+    const ops = document.createElement('span'); ops.className = 'ops';
+    ops.append(
       btn('搜索', async () => { const q = prompt('搜索 Fish 音色', who); if (q === null) return; try { const l = await (await api('voices?q=' + encodeURIComponent(q))).json(); found.replaceChildren(...l.map(x => btn(x.name, () => { cur.voices[who] = x.id; touch(); roles(); }))); if (!l.length) found.textContent = '无结果'; } catch (e) { found.textContent = e.message; } }),
       btn('试听', async () => { stop(); try { const s = { t: '你好，我是' + who, who, tone: '' }; await speak(s, S.engine === 'cloud' ? await clip(s) : null); } catch (e) { found.textContent = e.message; } }),
       btn('恢复默认', () => { delete cur.voices[who]; delete cur.cast[who]; voiceOf(who); roles(); }),
       btn('删除', () => { delete cur.voices[who]; touch(); roles(); }), found);
+    d.append(who, i, sp, ops);
     return d;
   }));
   if (!$('roles').children.length) $('roles').textContent = '朗读或分析后，角色会出现在这里。';
@@ -276,6 +278,10 @@ async function ensure(segs) {   // 新出现的角色先由 AI 分配音色
   cur.desc ||= {}; cur.voices ||= {};
   for (const s of news) { cur.desc[s.who] ||= { gender: s.g }; cur.voices[s.who] ||= ''; }
   try { await recommend(id, [...new Set(news.map(s => s.who))]); } catch (e) { say('分配音色失败：' + e.message); }
+}
+function checkKey(id = 'TTS_KEY') {   // Fish 密钥通常为 32 位，位数不符多半是粘贴了多余内容
+  const v = $(id).value.trim();
+  return !(id === 'TTS_KEY' && v && /fish\.audio/.test($('TTS_URL').value) && v.length !== 32) || confirm(`Fish 密钥通常是 32 位，你填写的是 ${v.length} 位，可能粘贴了多余内容。仍要保存吗？`);
 }
 const hue = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 0);
 function paint(segs) {
@@ -417,6 +423,7 @@ $('cfg').onclick = () => { fields.forEach(k => $(k).type === 'checkbox' ? $(k).c
 $('close').onclick = () => $('dlg').close();
 $('pass').onchange = () => { S.pass = $('pass').value; loadAI(); };
 $('save').onclick = async () => { stop(); fields.forEach(k => { const el = $(k); S[k] = el.type === 'checkbox' ? el.checked : /number|range/.test(el.type) || k === 'retry' ? +el.value : el.value; }); localStorage.cfg = JSON.stringify(S); apply();
+  if (loaded && !checkKey()) return;
   if (loaded) try {
     await post('config', Object.fromEntries(AI.map(k => [k, $(k).value])));
     memo.clear(); clips.clear();

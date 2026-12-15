@@ -16,10 +16,11 @@ async function api(req, env, url) {
   const p = url.pathname;
   const saved = await env.R2.get('cfg.json').then(o => o ? o.json() : {});
   const c = k => saved[k] || env[k] || '';
-  const view = x => Object.fromEntries(KEYS.map(k => [k, k.endsWith('_KEY') ? (x(k) ? '…' + String(x(k)).slice(-4) : '') : x(k)]));   // 密钥只返回是否已设置
+  const view = x => Object.fromEntries(KEYS.map(k => [k, k.endsWith('_KEY') ? (x(k) ? '…' + String(x(k)).slice(-4) + ' · ' + String(x(k)).length + ' 位' : '') : x(k)]));   // 密钥只返回是否已设置
   if (p === '/api/config') {
     if (req.method !== 'POST') return J(view(c));
     const body = await req.json(), next = { ...saved };
+    for (const k of body.clear || []) if (KEYS.includes(k) && k.endsWith('_KEY')) { next[k] = ''; next['NO_ENV_' + k.split('_')[0]] = true; }
     for (const k of KEYS) if (typeof body[k] === 'string' && body[k].trim()) next[k] = body[k].trim();
     for (const t of ['LLM', 'TTS']) {
       const u = next[t + '_URL'];
@@ -156,7 +157,7 @@ async function api(req, env, url) {
       : { model, input: fishHost && tone ? `[${tone}] ${text}` : text, ...(voice ? { voice } : fishHost ? {} : { voice: 'alloy' }), response_format: format, ...(speed !== 1 ? { speed } : {}), ...(!fishHost && tone && /gpt-/.test(model) ? { instructions: tone } : {}) };
     if (!key_('TTS')) return J({ error: '请先在设置里填写 TTS 密钥' }, 400);
     const r = await fetch(ttsUrl(c('TTS_URL'), fish), { method: 'POST', headers: { authorization: 'Bearer ' + key_('TTS'), 'content-type': 'application/json', ...(fish ? { model: bare } : {}) }, body: JSON.stringify(body) });
-    if (!r.ok) return J({ error: 'TTS ' + r.status + ' ' + (await r.text()).slice(0, 200) + (r.status === 401 ? `（服务器使用的密钥：末 4 位 ${key_('TTS').slice(-4)}，长度 ${key_('TTS').length}，请与你的 Key 核对）` : '') }, 502);
+    if (!r.ok) return J({ error: 'TTS ' + r.status + ' ' + (await r.text()).slice(0, 200) + (r.status === 401 ? `（服务器使用的密钥：末 4 位 ${key_('TTS').slice(-4)}，长度 ${key_('TTS').length}，请与你的 Key 核对。${/fish\.audio/.test(c('TTS_URL')) && key_('TTS').length !== 32 ? 'Fish 密钥通常是 32 位，当前长度不符，可能粘贴了多余内容，请点“清除”后重新粘贴' : ''}）` : '') }, 502);
     const audio = await r.arrayBuffer();
     if (keep) await env.R2.put(key, audio);
     return new Response(audio, { headers: { 'content-type': type } });

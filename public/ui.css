@@ -53,3 +53,6 @@ button,.file,#text{touch-action:manipulation}
  #dlg>.row:first-child{position:sticky;top:-16px;background:var(--card);z-index:2}.card label.row>input:not([type=checkbox]),.card label.row>select{flex-basis:100%}
  #fab{right:6px;top:auto;bottom:calc(96px + env(safe-area-inset-bottom));grid-template-columns:repeat(4,40px)}#fab.min{opacity:.6}#ribbon{right:10px;height:34px}
 }
+
+.cast,.head{display:grid;grid-template-columns:5em minmax(0,1fr) 5em auto;gap:6px;align-items:center;margin:6px 0}.head{font-size:12px;opacity:.7}.ops{display:flex;gap:4px;flex-wrap:wrap}.tip{margin:6px 0}
+@media(max-width:600px){.cast,.head{grid-template-columns:4em minmax(0,1fr) 4.5em}.ops{grid-column:1/-1}.head b:last-child{display:none}}

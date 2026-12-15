@@ -105,9 +105,27 @@ shelf = () => {
 $('ttest').onclick = async () => {
   $('cmsg').textContent = '测试中…';
   try {
+    if (loaded && !checkKey()) return ($('cmsg').textContent = '');
     if (loaded) await post('config', Object.fromEntries(AI.map(k => [k, $(k).value])));
     const blob = await (await post('tts', { text: '你好，这是一段测试语音。', voice: '', tone: '', speed: 1, keep: false, book: '_test' })).blob();
     new Audio(URL.createObjectURL(blob)).play().catch(() => {});
     $('cmsg').textContent = '语音接口正常';
   } catch (e) { $('cmsg').textContent = e.message; }
 };
+
+// 配音表表头与说明
+const rolesC = roles;
+roles = () => {
+  rolesC(); if (!cur) return;
+  const first = $('roles').querySelector('.cast'); if (!first) return;
+  const head = document.createElement('div'); head.className = 'head';
+  head.innerHTML = '<b>角色</b><b>音色 ID</b><b>语速</b><b>操作</b>';
+  const tip = document.createElement('details'); tip.className = 'tip';
+  tip.innerHTML = '<summary>各列和按钮说明</summary><small>角色：对白的说话人；“旁白”固定用浏览器朗读。<br>音色 ID：云端音色标识，Fish 填 32 位音色 ID，OpenAI 填 alloy、nova 等名称；留空使用接口默认音色。<br>语速：该角色的语速倍数，1 为正常，范围 0.5–2。<br>搜索：按关键词在 Fish 音色库中查找音色。<br>试听：用当前音色读一句话。<br>恢复默认：清除手动设置，重新自动分配音色。<br>删除：移除该角色的配音设置。<br>AI 推荐：根据角色性别和特点自动挑选音色。</small>';
+  first.before(tip, head);
+};
+// 密钥框旁的“清除”按钮
+for (const k of ['TTS_KEY', 'LLM_KEY', 'SEARCH_KEY']) $(k).after(btn('清除', async () => {
+  if (!confirm('清除已保存的密钥？')) return;
+  try { await post('config', { clear: [k] }); $(k).value = ''; $(k).placeholder = '填写 API Key'; $('cmsg').textContent = '已清除，请重新填写'; } catch (e) { $('cmsg').textContent = e.message; }
+}));

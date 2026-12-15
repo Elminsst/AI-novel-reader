@@ -121,7 +121,7 @@ roles = () => {
   baseRoles();
   Object.keys(cur.voices || {}).forEach((n, i) => {
     const row = $('roles').children[i];
-    row.append(btn('AI 推荐', safe(() => recommend(cur.id, [n]))));
+    (row.querySelector('.ops') || row).append(btn('AI 推荐', safe(() => recommend(cur.id, [n]))));
     row.title = cur.desc?.[n]?.desc || '';
   });
   const bar = document.createElement('div'), sel = document.createElement('select'), info = document.createElement('small');
