@@ -23,3 +23,13 @@ body:not(.menu) #top{transform:translateY(-110%);visibility:hidden}body:not(.men
 .anim-paper{animation:paper .45s ease-out;transform-origin:left center}@keyframes paper{from{transform:perspective(1400px) rotateY(-28deg);filter:brightness(.82);box-shadow:-24px 0 30px #0004}}
 .anim-slide{animation:slide .3s}@keyframes slide{from{transform:translateX(calc(var(--d)*60%))}}
 .anim-fade{animation:fade .35s}@keyframes fade{from{opacity:0}}
+body.dual #reader{max-width:1400px}
+:root[data-theme=book]{--bg:#f8f3dc;--fg:#24211c;--card:#fdf9e8;--ac:#b5121b}
+:root[data-theme=book] .reading #reader{border:1px solid #b9b39a;box-shadow:inset 0 0 0 4px var(--bg),inset 0 0 0 5px #c9c3aa,0 6px 24px #0002;padding:12px 36px}
+:root[data-theme=book] .paged #text{column-rule:1px solid #bdb79e;height:calc(100dvh - 170px)}
+:root[data-theme=book] .reading #reader::before{content:attr(data-title);display:block;text-align:center;font-size:12px;opacity:.5;height:22px}
+:root[data-theme=book] #text p.h,:root[data-theme=ink] #text p.h{color:var(--ac);font-weight:700;font-family:system-ui,sans-serif}
+:root[data-theme=ink]{--bg:#f4f4ef;--fg:#1c1c1c;--card:#fff;--ac:#8c2f22}
+:root[data-theme=ink] body{background-image:radial-gradient(ellipse at 85% 10%,#0000000f,transparent 45%),radial-gradient(ellipse at 5% 95%,#0000001a,transparent 40%)}
+:root[data-theme=eink]{--bg:#fff;--fg:#000;--card:#fff;--ac:#333}:root[data-theme=eink] *{animation:none!important;box-shadow:none!important}
+:root[data-theme=blue]{--bg:#0d1726;--fg:#a9bdd6;--card:#152238;--ac:#6ea8ff;color-scheme:dark}

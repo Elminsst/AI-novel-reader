@@ -359,7 +359,7 @@ addEventListener('keydown', e => {
     PageUp: () => turn(-1), PageDown: () => turn(1), b: addMark, t: () => $('drawer').hidden ? openDrawer(tab) : $('drawer').hidden = true,
     Escape: () => $('drawer').hidden = true,
     '+': () => font(1), '=': () => font(1), '-': () => font(-1),
-    n: () => { const t = ['day', 'paper', 'night']; S.theme = t[(t.indexOf(S.theme) + 1) % 3]; keep(); }
+    n: () => { const t = [...$('theme').options].map(o => o.value); S.theme = t[(t.indexOf(S.theme) + 1) % t.length]; $('theme').value = S.theme; $('theme').dispatchEvent(new Event('input')); }
   }[k];
   if (act) { e.preventDefault(); act(); }
 });

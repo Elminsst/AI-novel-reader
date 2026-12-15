@@ -1,7 +1,8 @@
 // ---------- 阅读外观与翻页 ----------
 Object.assign(S, { mode: 'paper', font: '"Songti SC","Noto Serif SC",SimSun,serif', bg: '', pad: 22, gap: .6, light: 1, indent: true, dual: false, aspeed: 4, ...JSON.parse(localStorage.cfg || '{}') });
 const paged = () => S.mode !== 'scroll';
-const step_ = () => $('text').clientWidth + 40;
+const gap_ = () => S.theme === 'book' ? 80 : 40;
+const step_ = () => $('text').clientWidth + gap_();
 function look() {
   const r = document.documentElement.style;
   r.setProperty('--font', S.font); r.setProperty('--pad', S.pad + 'px'); r.setProperty('--gap', S.gap + 'em'); r.setProperty('--indent', S.indent ? '2em' : '0');
@@ -9,12 +10,15 @@ function look() {
   document.body.style.filter = S.light < 1 ? `brightness(${S.light})` : '';
   S.flip = paged() ? 'tap' : 'scroll'; $('flip').value = S.flip;
   document.body.classList.toggle('paged', !!cur && paged());
-  const t = $('text'), w = t.clientWidth;
-  t.style.columnWidth = cur && paged() && w ? (S.dual && w > 700 ? (w - 40) / 2 : w) + 'px' : '';
+  document.body.classList.toggle('dual', paged() && S.dual && innerWidth >= 800);
+  const t = $('text'), w = t.clientWidth; t.style.columnGap = gap_() + 'px';
+  t.style.columnWidth = cur && paged() && w ? (S.dual && innerWidth >= 800 ? Math.floor((w - gap_()) / 2) : w) + 'px' : '';
 }
 const baseRender = render;
 render = () => {
   baseRender(); const t = $('text'); look();
+  t.querySelectorAll('p').forEach(p => p.classList.toggle('h', p.textContent.length < 40 && /^(第.{1,9}[章节回卷]|【.+】$|chapter\s*\d+)/i.test(p.textContent)));
+  $('reader').dataset.title = cur.title;
   if (paged()) { const e = document.createElement('div'); e.className = 'tail'; t.append(e); hi(); }
 };
 const pageOf = p => Math.floor((p.getBoundingClientRect().left - $('text').getBoundingClientRect().left + $('text').scrollLeft + 5) / step_());
@@ -51,7 +55,7 @@ for (const k of ['mode', 'font', 'bg', 'pad', 'gap', 'light', 'indent', 'dual', 
   el.oninput = () => { S[k] = c ? el.checked : el.type === 'range' ? +el.value : el.value; keep(); look(); if (cur) render(); };
 }
 $('bgx').onclick = () => { S.bg = ''; keep(); look(); };
-$('theme').addEventListener('input', () => { S.bg = ''; keep(); look(); });
+$('theme').addEventListener('input', () => { S.bg = ''; if (S.theme === 'book') S.dual = $('dual').checked = true; keep(); look(); if (cur) render(); });
 // ---------- 自动阅读 ----------
 let autoT;
 const stopAuto = () => { clearInterval(autoT); autoT = 0; $('auto_').textContent = '开始自动阅读'; };
@@ -101,3 +105,29 @@ for (const t of ['LLM', 'TTS']) {
   };
 }
 look();
+// ---------- 网页阅读模式：提取正文并剔除无关内容 ----------
+const JUNK = /(最新网址|收藏本(站|书)|加入书签|加入书架|手机(版)?(阅读|访问|用户)|请记住|天才一秒|笔趣阁|推荐票|投月票|章节(错误|报错)|本章未完|点击下一页|返回(目录|书页|首页)|上一[章页]|下一[章页]|广告|APP下载|下载.{0,4}APP|www\.|https?:\/\/)/i;
+const clean = t => t.split('\n').map(s => s.trim()).filter(s => s && !(s.length < 80 && JUNK.test(s))).join('\n');
+scrape = async function (url) {
+  const d = await (await api('fetch?url=' + encodeURIComponent(url))).json(), doc = parseHTML(d.html);
+  const link = [...doc.querySelectorAll('a[href],link[rel=next]')].find(a => a.rel === 'next' || /^(next|next_url|pb_next)$/i.test(a.id) || /^\s*[\[（(]?(下一[章页頁节節](节|節)?|下[页頁章]|next( chapter| page)?)[\]）)]?\s*[>»→]*\s*$/i.test(a.textContent));
+  let next = '';
+  if (link && !/^(javascript|#)/i.test(link.getAttribute('href'))) next = new URL(link.getAttribute('href'), d.url).href;
+  const title = (doc.querySelector('h1') || doc.querySelector('title'))?.textContent.trim() || '网络小说';
+  const copy = doc.cloneNode(true);
+  copy.querySelectorAll('script,style,noscript,iframe,form,button,nav,aside,footer,[hidden],[style*="display:none"],[style*="display: none"],[class*=comment],[class*=recommend],[class*=advert],[class^=ad-],[id^=ad-],.ads,.ad,.share,.breadcrumb,.pager').forEach(x => x.remove());
+  let el = copy.querySelector('#content,#chaptercontent,#BookText,#chapter-content,.read-content,.chapter-content,.entry-content');
+  let text = el ? clean(htmlText(el)) : '';
+  if (text.length < 200 && window.Readability) {
+    const art = new Readability(copy.cloneNode(true)).parse();
+    const alt = art ? clean(htmlText(parseHTML(art.content).body)) : '';
+    if (alt.length > text.length) text = alt;
+  }
+  if (text.length < 50) {
+    const score = e => [...e.childNodes].reduce((n, c) => n + (c.nodeType === 3 || c.nodeName === 'P' ? c.textContent.trim().length : 0), 0);
+    el = [...copy.querySelectorAll('div,section,article,td,body')].sort((a, b) => score(b) - score(a))[0];
+    text = el ? clean(htmlText(el)) : '';
+  }
+  if (text.length < 50) throw Error('未识别到正文（可能需要登录或由脚本渲染）');
+  return { title, text, next: next === d.url ? '' : next, url: d.url };
+};
