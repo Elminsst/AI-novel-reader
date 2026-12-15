@@ -51,11 +51,34 @@ roles = () => {
   $('roles').prepend(bar);
 };
 // 封面
-async function fetchCover(id) {
+async function fetchCover(id, url) {
   try {
-    const b = lib[id]; if (!b || b.cover) return;
-    if ((await (await post('cover', { id, title: b.title })).json()).ok) { lib[id].cover = true; touch(lib[id]); if (!$("shelf").hidden) shelf(); }
-  } catch {}
+    const b = lib[id]; if (!b || (b.cover && !url)) return false;
+    const r = await (await post('cover', { id, title: b.title, url })).json();
+    if (!r.ok) { say('封面：' + (r.reason || '失败')); return false; }
+    await setCover(id); return true;
+  } catch (e) { say('封面：' + e.message); return false; }
+}
+async function setCover(id) {
+  coverCache.delete(id); await db('delete', 'c:' + id);
+  lib[id].cover = true; touch(lib[id]); say('封面已更新'); if (!$('shelf').hidden) shelf();
+}
+async function uploadCover(id, file) {
+  const img = await createImageBitmap(file), k = Math.min(1, 640 / img.height, 480 / img.width), c = document.createElement('canvas');
+  c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .85));
+  const r = await (await api('cover?id=' + id, { method: 'PUT', body: blob })).json();
+  r.ok ? await setCover(id) : say('封面：' + (r.reason || '失败'));
+}
+const picker = document.createElement('input'); picker.type = 'file'; picker.accept = 'image/*'; picker.hidden = true; document.body.append(picker);
+let pickFor = '';
+picker.onchange = () => { if (picker.files[0]) uploadCover(pickFor, picker.files[0]).catch(e => say('封面：' + e.message)); picker.value = ''; };
+function coverMenu(id) {
+  const v = prompt('更换封面：\n输入 1 = 重新联网搜索\n输入 2 = 选择本地图片\n或直接粘贴图片网址（https://…）', '1');
+  if (!v) return;
+  if (v.trim() === '2') { pickFor = id; picker.click(); }
+  else if (v.trim() === '1') { lib[id].cover = false; say('搜索封面中…'); fetchCover(id); }
+  else if (/^https:\/\//.test(v.trim())) { say('下载封面中…'); fetchCover(id, v.trim()); }
 }
 const coverCache = new Map();
 async function coverUrl(id) {
@@ -70,7 +93,9 @@ const shelfB = shelf;
 shelf = () => {
   shelfB();
   document.querySelectorAll('.book').forEach(async d => {
-    const b = lib[d.dataset.id]; if (!b?.cover) return;
+    const b = lib[d.dataset.id]; if (!b) return;
+    d.append(btn('封面', () => coverMenu(b.id)));
+    if (!b.cover) return;
     const url = await coverUrl(b.id);
     if (url && d.isConnected) Object.assign(d.firstChild.style, { background: `linear-gradient(#0000,#000a) , url(${url}) center/cover`, textShadow: '0 1px 4px #000', alignItems: 'flex-end' });
   });

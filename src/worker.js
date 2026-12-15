@@ -91,22 +91,37 @@ async function api(req, env, url) {
   }
   let cm = p.match(/^\/api\/cover\/([\w-]+)$/);
   if (cm) { const o = await env.R2.get('covers/' + cm[1]); return o ? new Response(o.body, { headers: { 'content-type': o.httpMetadata?.contentType || 'image/jpeg' } }) : J({ error: '无封面' }, 404); }
-  if (p === '/api/cover' && req.method === 'POST') {
-    const { id, title } = await req.json(), key = c('SEARCH_KEY');
-    if (!key || !/^[\w-]+$/.test(id)) return J({ ok: false });
-    const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify({ query: `小说《${String(title).slice(0, 60)}》封面`, include_images: true, max_results: 3 }) });
-    if (!r.ok) return J({ ok: false });
-    for (const img of ((await r.json()).images || []).map(x => x.url || x).slice(0, 5)) try {
+  if (p === '/api/cover' && (req.method === 'POST' || req.method === 'PUT')) {
+    const save = async (buf, ct, id) => { if (buf.byteLength > 2.5e6) return false; await env.R2.put('covers/' + id, buf, { httpMetadata: { contentType: ct } }); return true; };
+    const grab = async img => {
       const u = new URL(img);
-      if (u.protocol !== 'https:' || badHost(u.hostname)) continue;
-      const ir = await fetch(u, { headers: { referer: u.origin + '/' } }), ct = ir.headers.get('content-type') || '';
-      if (!ir.ok || !ct.startsWith('image/')) continue;
-      const buf = await ir.arrayBuffer();
-      if (buf.byteLength > 2.5e6) continue;
-      await env.R2.put('covers/' + id, buf, { httpMetadata: { contentType: ct } });
-      return J({ ok: true });
+      if (u.protocol !== 'https:' || badHost(u.hostname)) return null;
+      const ir = await fetch(u, { headers: { referer: u.origin + '/', 'user-agent': 'Mozilla/5.0' } }), ct = ir.headers.get('content-type') || '';
+      return ir.ok && ct.startsWith('image/') ? { buf: await ir.arrayBuffer(), ct } : null;
+    };
+    if (req.method === 'PUT') {
+      const id = url.searchParams.get('id');
+      if (!/^[\w-]+$/.test(id)) return J({ ok: false, reason: 'ID 无效' });
+      return J({ ok: await save(await req.arrayBuffer(), 'image/jpeg', id), reason: '图片过大' });
+    }
+    const { id, title, url: given } = await req.json(), key = c('SEARCH_KEY');
+    if (!/^[\w-]+$/.test(id)) return J({ ok: false, reason: 'ID 无效' });
+    const urls = [];
+    if (given) urls.push(given);
+    else {
+      if (!key) return J({ ok: false, reason: '未设置联网搜索密钥' });
+      for (const q of [`小说《${String(title).slice(0, 60)}》封面`, `${String(title).slice(0, 60)} 小说 封面图`]) {
+        const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify({ query: q, include_images: true, max_results: 3 }) });
+        if (!r.ok) return J({ ok: false, reason: '搜索接口返回 ' + r.status });
+        urls.push(...((await r.json()).images || []).map(x => x.url || x));
+      }
+    }
+    if (!urls.length) return J({ ok: false, reason: '搜索没有返回图片' });
+    for (const img of [...new Set(urls)].slice(0, 10)) try {
+      const g = await grab(img);
+      if (g && await save(g.buf, g.ct, id)) return J({ ok: true });
     } catch {}
-    return J({ ok: false });
+    return J({ ok: false, reason: `找到 ${urls.length} 张候选图，但都无法下载（常见于防盗链）` });
   }
   if (p === '/api/cache') {
     const book = url.searchParams.get('book') || '';

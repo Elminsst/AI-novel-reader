@@ -39,7 +39,16 @@ async function sync() {
 async function saveText(id, t) { await db('put', 't:' + id, t); await db('put', 'dirty', [...new Set([...((await db('get', 'dirty')) || []), id])]); }
 
 // ---------- 导入 ----------
-function decode(buf) { try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('gb18030').decode(buf); } }
+function decode(buf) {   // 依次识别 BOM、无 BOM 的 UTF-16、UTF-8，最后按 GB18030
+  const u = new Uint8Array(buf);
+  if (u[0] === 0xFF && u[1] === 0xFE) return new TextDecoder('utf-16le').decode(buf.slice(2));
+  if (u[0] === 0xFE && u[1] === 0xFF) return new TextDecoder('utf-16be').decode(buf.slice(2));
+  if (u[0] === 0xEF && u[1] === 0xBB && u[2] === 0xBF) return new TextDecoder().decode(buf.slice(3));
+  let even = 0, odd = 0;
+  for (let i = 0; i < Math.min(u.length, 400); i++) if (!u[i]) i % 2 ? odd++ : even++;
+  if (odd + even > 40) return new TextDecoder(odd > even ? 'utf-16le' : 'utf-16be').decode(buf);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('gb18030').decode(buf); }
+}
 function htmlText(el) {
   el.querySelectorAll('script,style,nav,header,footer').forEach(x => x.remove());
   el.querySelectorAll('br').forEach(x => x.replaceWith('\n'));
