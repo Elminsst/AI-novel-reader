@@ -307,7 +307,7 @@ function speak(s, url) {
     stopWait = ok;
     if (url) { audio.src = url; audio.playbackRate = S.rate; audio.volume = S.vol; audio.onended = ok; audio.onerror = () => no(Error('音频无法播放')); audio.play().catch(no); return; }
     const u = new SpeechSynthesisUtterance(say_(s.t));
-    u.lang = /[\u4e00-\u9fff]/.test(s.t) ? 'zh-CN' : 'en-US'; u.rate = S.brate; u.volume = S.vol; u.voice = speechSynthesis.getVoices().find(v => v.name === S.bvoice) || null;
+    u.lang = /[\u4e00-\u9fff]/.test(s.t) ? 'zh-CN' : 'en-US'; u.rate = S.brate; u.volume = S.vol; u.voice = pickVoice(); if (u.voice) u.lang = u.voice.lang;
     u.pitch = s.who === '旁白' ? S.bpitch : 0.7 + hue(s.who) / 450;
     u.onend = ok; u.onerror = e => /interrupted|canceled/.test(e.error) ? ok() : no(Error(e.error));
     speechSynthesis.speak(u);
