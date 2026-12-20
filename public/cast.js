@@ -80,7 +80,7 @@ function roleRow(name) {
   if (isFish()) {
     const ai = btn('AI 推荐', async () => {
       ai.disabled = true; area.replaceChildren(el('p', 'muted', '推荐中…'));
-      try { const { voices, reason } = await aiPick(cur, name, ls.value); if (voices[0]) put(cur, name, voices[0]); const keep = cur.voices[name]; showVoices(area, name, voices, voices[0] ? `已选「${voices[0].title}」。${reason}` : reason); main.lastChild.textContent = voices[0]?.title || main.lastChild.textContent; } catch (e) { area.replaceChildren(el('p', 'muted', '推荐失败：' + e.message)); } finally { ai.disabled = false; }
+      try { const { voices, reason } = await aiPick(cur, name, ls.value); if (voices[0]) put(cur, name, voices[0]); showVoices(area, name, voices, voices[0] ? `已选「${voices[0].title}」。${reason}` : reason); main.lastChild.textContent = voices[0]?.title || main.lastChild.textContent; } catch (e) { area.replaceChildren(el('p', 'muted', '推荐失败：' + e.message)); } finally { ai.disabled = false; }
     });
     ops.append(ai, btn('搜索', () => searchBox(area, name, ls.value)));
   } else ops.append(btn('选择声音', () => plainPick(area, name)));

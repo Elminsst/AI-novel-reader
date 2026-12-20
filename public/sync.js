@@ -6,7 +6,7 @@ touch = (b = cur) => {   // 本地立即保存；云端最多 5 秒上传一次�
   if (!due) due = setTimeout(() => { due = 0; sync(); }, 5000);
 };
 setInterval(() => { if (cur && playing && (cur.seg !== seg || cur.segAt !== cur.pos)) { cur.seg = seg; cur.segAt = cur.pos; touch(); } }, 2000);
-const flush = () => { if (cur && S.pass) api('sync', { method: 'POST', body: JSON.stringify({ [cur.id]: cur }), keepalive: true }).catch(() => {}); };
+const flush = () => { if (cur && S.pass) api('sync', { method: 'POST', body: JSON.stringify({ since: Date.now() + 1e9, books: { [cur.id]: cur } }), keepalive: true }).catch(() => {}); };
 addEventListener('pagehide', flush);
 addEventListener('visibilitychange', () => document.hidden && flush());
 const prevOpen = open;

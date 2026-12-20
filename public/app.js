@@ -27,11 +27,13 @@ async function sync() {
       if (t != null) await api('book/' + id, { method: 'PUT', body: t });
       await db('put', 'dirty', ((await db('get', 'dirty')) || []).filter(x => x !== id));
     }
-    const remote = await (await post('sync', lib)).json();
+    const startedAt = Date.now(), mine = Object.fromEntries(Object.entries(lib).filter(([, b]) => b.updated > (S.pushed || 0)));
+    const r = await (await post('sync', { since: Object.keys(lib).length ? S.since || 0 : 0, books: mine })).json(), remote = r.books || {};   // 增量同步：只传有改动的书
+    S.pushed = startedAt; S.since = Math.max(0, r.rev - 15000); localStorage.cfg = JSON.stringify(S);
     const before = cur && cur.updated;
     for (const [id, v] of Object.entries(remote)) if (!lib[id] || v.updated >= lib[id].updated) lib[id] = v;
     await db('put', 'lib', lib);
-    if (cur) { const n = lib[cur.id]; if (n.del) home(); else if (n.updated > before && !playing) await open(n.id); else cur = n; }
+    if (cur) { const n = lib[cur.id]; if (!n || n.del) home(); else if (n.updated > before && !playing) await open(n.id); else cur = n; }
     if (!$('shelf').hidden) shelf();
     say('已同步');
   } catch (e) { say('离线/未同步：' + e.message); } finally { syncing = false; }
