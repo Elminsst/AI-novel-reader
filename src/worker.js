@@ -9,10 +9,12 @@ export function merge(a, b) {            // 按书合并，updated 新者胜
   for (const [id, v] of Object.entries(b)) if (!out[id] || v.updated > out[id].updated) out[id] = v;
   return out;
 }
-const badHost = h => /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[)|\.(local|internal)$/i.test(h);
+const badHost = h => /^(\d+|0x[0-9a-f]+|localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[)|\.(local|internal)$/i.test(h);
 
 async function api(req, env, url) {
-  if (!env.PASS || req.headers.get('authorization') !== 'Bearer ' + encodeURIComponent(env.PASS)) return J({ error: '密码错误' }, 401);
+  const want = new TextEncoder().encode('Bearer ' + encodeURIComponent(env.PASS || '')), got = new TextEncoder().encode(req.headers.get('authorization') || '');
+  let diff = want.length ^ got.length; for (let i = 0; i < want.length; i++) diff |= want[i] ^ (got[i] || 0);   // 恒定时间比较
+  if (!env.PASS || diff) { await new Promise(ok => setTimeout(ok, 400)); return J({ error: '密码错误' }, 401); }
   const p = url.pathname;
   const saved = await env.R2.get('cfg.json').then(o => o ? o.json() : {});
   const c = k => saved[k] || env[k] || '';
@@ -34,12 +36,12 @@ async function api(req, env, url) {
   }
   const key_ = t => saved['NO_ENV_' + t] ? '' : c(t + '_KEY');
   if (p === '/api/sync' && req.method === 'POST') {
-    const mine = await req.json();
+    const body = await req.json(), books = body.books || body, since = body.books ? +body.since || 0 : 0, now = Date.now();
     for (let i = 0; i < 4; i++) {          // etag 乐观锁，避免多端互相覆盖
-      const o = await env.R2.get('lib.json');
-      const lib = merge(o ? await o.json() : {}, mine);
+      const o = await env.R2.get('lib.json'), lib = o ? await o.json() : {};
+      for (const [id, v] of Object.entries(books)) if (/^[\w-]+$/.test(id) && (!lib[id] || v.updated > lib[id].updated)) lib[id] = { ...v, rev: now };
       const ok = await env.R2.put('lib.json', JSON.stringify(lib), o ? { onlyIf: { etagMatches: o.etag } } : {});
-      if (ok) return J(lib);
+      if (ok) return J({ rev: now, books: Object.fromEntries(Object.entries(lib).filter(([, v]) => !since || (v.rev || 0) > since)) });
     }
     return J({ error: '同步冲突，请重试' }, 409);
   }
