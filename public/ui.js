@@ -137,4 +137,4 @@ roles = () => {
   info.textContent = cur.info?.summary || '';
   $('roles').prepend(info, bar);
 };
-if (matchMedia('(max-width:600px)').matches) $('fab').classList.add('min');
+if (matchMedia('(max-width:700px)').matches || matchMedia('(pointer:coarse)').matches) $('fab').classList.add('min');

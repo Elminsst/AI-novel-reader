@@ -33,3 +33,22 @@ shelf = () => {
   });
 };
 shelf();
+
+// ---------- 双指缩放调字号（阅读时浏览器自带缩放被禁用，改为重新排版）----------
+let pd = 0, base = 0, pinched = false;
+const dist = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+$('text').addEventListener('touchstart', e => { if (e.touches.length === 2) { pd = dist(e); base = S.fs; } }, { passive: true });
+$('text').addEventListener('touchmove', e => {
+  if (e.touches.length !== 2 || !pd) return;
+  window.justPinched = Date.now();   // 防止双指缩放结束时被当成左右滑动翻页
+  const fs = Math.round(Math.min(32, Math.max(14, base * dist(e) / pd)));
+  if (fs !== S.fs) { S.fs = fs; document.documentElement.style.setProperty('--fs', fs + 'px'); pinched = true; }
+}, { passive: true });
+$('text').addEventListener('touchend', e => {
+  if (!pd || e.touches.length >= 2) return;
+  pd = 0; window.justPinched = Date.now();
+  if (pinched) { pinched = false; keep(); $('fs').value = S.fs; if (cur) render(); say('字号 ' + S.fs); }
+});
+// 手机使用了“桌面版网站”时给出提示
+if (matchMedia('(pointer:coarse)').matches && innerWidth > screen.width * 1.4 && !localStorage.deskTip) { localStorage.deskTip = 1; say('检测到“桌面版网站”模式，建议在浏览器菜单中关闭，排版会更适合手机'); }
+$('resync').onclick = () => { S.since = 0; syncing = false; $('sst').textContent = '同步中…'; sync(); };

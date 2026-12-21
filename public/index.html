@@ -20,11 +20,11 @@ main{max-width:none}header{display:flex;gap:6px;align-items:center}
 #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:18px}.book button{padding:3px 6px;font-size:13px}.book button:first-child{display:block;width:100%;aspect-ratio:3/4;color:#fff;font:600 16px serif;border-radius:3px 9px 9px 3px;box-shadow:inset 5px 0 #0003,0 3px 8px #0003;overflow:hidden}
 .reading header{display:none}#reader{max-width:46em;margin:auto}#look{position:fixed;inset:0 0 0 auto;width:min(80vw,300px);background:var(--card);padding:10px;overflow:auto;box-shadow:-2px 0 10px #0004;z-index:2}
 dialog{background:var(--card);color:var(--fg);border:0;border-radius:12px;width:min(92vw,560px);max-height:85vh}summary{font-weight:600;padding:8px 0}textarea{width:100%}
-@media(max-width:600px){#shelf{display:block}#nav{display:flex;overflow:auto}#nav button{width:auto;white-space:nowrap}}input[type=checkbox]{flex:none!important}</style><link rel="stylesheet" href="ui.css">
+@media(max-width:600px){#shelf{display:block}#nav{display:flex;overflow:auto}#nav button{width:auto;white-space:nowrap}}input[type=checkbox]{flex:none!important}</style><link rel="stylesheet" href="ui.css?v=21">
 <main>
 <header><b>声阅</b><input id="find" placeholder="搜索书名"><select id="sort"><option value="recent">最近阅读</option><option value="title">书名</option><option value="pct">进度</option></select><label class="file">导入<input id="file" type="file" hidden accept=".txt,.md,.pdf,.docx,.epub,.html,.htm"></label><button id="webimp">导入小说网址</button><button id="cfg">设置</button></header>
 <small id="msg"></small>
-<section id="shelf"><nav id="nav"></nav><div><div class="row"><input id="url" placeholder="小说章节网址"><button id="add">抓取</button></div><select id="group" hidden></select><div id="list"></div></div></section>
+<section id="shelf"><nav id="nav"></nav><div><div class="row"><input id="url" placeholder="小说章节网址"><button id="add">抓取</button></div><select id="group" hidden></select><div class="row"><small id="sst"></small><button id="resync">从云端重新同步</button></div><div id="list"></div></div></section>
 <section id="reader" hidden>
 <div id="top" class="bar"><button id="home">‹ 书架</button><input id="q" placeholder="搜索正文"><button id="mark">🔖</button></div>
 <aside id="drawer" hidden><div class="row"><button id="tToc">目录</button><button id="tMarks">书签</button><button id="shut">关闭</button></div><div id="items"></div></aside>
@@ -48,5 +48,5 @@ dialog{background:var(--card);color:var(--fg);border:0;border-radius:12px;width:
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mozilla/readability@0.5.0/Readability.js"></script><script src="app.js"></script>
-<script src="ui.js"></script><script src="reader.js"></script><script src="sync.js"></script><script src="novel.js"></script><script src="book.js"></script><script src="cast.js"></script><script src="voices.js"></script><script src="mobile.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mozilla/readability@0.5.0/Readability.js"></script><script src="app.js?v=21"></script>
+<script src="ui.js?v=21"></script><script src="reader.js?v=21"></script><script src="sync.js?v=21"></script><script src="novel.js?v=21"></script><script src="book.js?v=21"></script><script src="cast.js?v=21"></script><script src="voices.js?v=21"></script><script src="mobile.js?v=21"></script>

@@ -36,12 +36,12 @@ async function api(req, env, url) {
   }
   const key_ = t => saved['NO_ENV_' + t] ? '' : c(t + '_KEY');
   if (p === '/api/sync' && req.method === 'POST') {
-    const body = await req.json(), books = body.books || body, since = body.books ? +body.since || 0 : 0, now = Date.now();
+    const body = await req.json(), legacy = !('books' in body), books = body.books || body, since = body.books ? +body.since || 0 : 0, now = Date.now();
     for (let i = 0; i < 4; i++) {          // etag 乐观锁，避免多端互相覆盖
       const o = await env.R2.get('lib.json'), lib = o ? await o.json() : {};
       for (const [id, v] of Object.entries(books)) if (/^[\w-]+$/.test(id) && (!lib[id] || v.updated > lib[id].updated)) lib[id] = { ...v, rev: now };
       const ok = await env.R2.put('lib.json', JSON.stringify(lib), o ? { onlyIf: { etagMatches: o.etag } } : {});
-      if (ok) return J({ rev: now, books: Object.fromEntries(Object.entries(lib).filter(([, v]) => !since || (v.rev || 0) > since)) });
+      if (ok) return legacy ? J(lib) : J({ rev: now, books: Object.fromEntries(Object.entries(lib).filter(([, v]) => !since || (v.rev || 0) > since)) });
     }
     return J({ error: '同步冲突，请重试' }, 409);
   }

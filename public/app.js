@@ -31,12 +31,13 @@ async function sync() {
     const r = await (await post('sync', { since: Object.keys(lib).length ? S.since || 0 : 0, books: mine })).json(), remote = r.books || {};   // 增量同步：只传有改动的书
     S.pushed = startedAt; S.since = Math.max(0, r.rev - 15000); localStorage.cfg = JSON.stringify(S);
     const before = cur && cur.updated;
-    for (const [id, v] of Object.entries(remote)) if (!lib[id] || v.updated >= lib[id].updated) lib[id] = v;
+    for (const [id, v] of Object.entries(remote)) if (v && typeof v.title === 'string' && (!lib[id] || v.updated >= lib[id].updated)) lib[id] = v;
+    $('sst').textContent = `已同步 ${new Date().toTimeString().slice(0, 5)} · 本机 ${Object.values(lib).filter(b => !b.del).length} 本`;
     await db('put', 'lib', lib);
     if (cur) { const n = lib[cur.id]; if (!n || n.del) home(); else if (n.updated > before && !playing) await open(n.id); else cur = n; }
     if (!$('shelf').hidden) shelf();
     say('已同步');
-  } catch (e) { say('离线/未同步：' + e.message); } finally { syncing = false; }
+  } catch (e) { say('离线/未同步：' + e.message); $('sst').textContent = '同步失败：' + e.message; } finally { syncing = false; }
 }
 async function saveText(id, t) { await db('put', 't:' + id, t); await db('put', 'dirty', [...new Set([...((await db('get', 'dirty')) || []), id])]); }
 
@@ -383,7 +384,7 @@ $('text').addEventListener('click', e => {       // 点按翻页模式：两侧�
 }, true);
 let sx = 0, sy = 0, st;
 $('text').ontouchstart = e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; };
-$('text').ontouchend = e => { const dx = e.changedTouches[0].clientX - sx; if (S.flip === 'tap' && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(e.changedTouches[0].clientY - sy)) turn(dx < 0 ? 1 : -1); };
+$('text').ontouchend = e => { if (Date.now() - (window.justPinched || 0) < 500) return; const dx = e.changedTouches[0].clientX - sx; if (S.flip === 'tap' && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(e.changedTouches[0].clientY - sy)) turn(dx < 0 ? 1 : -1); };
 addEventListener('scroll', () => {              // 手动阅读时记录进度
   clearTimeout(st);
   st = setTimeout(() => {
@@ -432,7 +433,7 @@ $('save').onclick = async () => { stop(); fields.forEach(k => { const el = $(k);
   } catch (e) { $('cmsg').textContent = '保存失败：' + e.message; return; }
   $('dlg').close(); sync(); };
 document.onvisibilitychange = sync; window.ononline = sync; setInterval(sync, 60000);
-(async () => { apply(); lib = (await db('get', 'lib')) || {}; shelf(); boot(); })();
+(async () => { apply(); lib = (await db('get', 'lib')) || {}; for (const [k, v] of Object.entries(lib)) if (!v || typeof v.title !== 'string') delete lib[k]; /* 清掉被旧版写坏的记录 */ shelf(); boot(); })();
 
 for (const k of ['fs', 'lh', 'theme', 'flip', 'follow']) { const el = $(k), c = el.type === 'checkbox'; c ? el.checked = S[k] : el.value = S[k]; el.oninput = () => { S[k] = c ? el.checked : el.type === 'range' ? +el.value : el.value; keep(); }; }
 $('lookBtn').onclick = () => $('look').hidden = !$('look').hidden;
