@@ -48,7 +48,7 @@ button,.file,#text{touch-action:manipulation}
  :root[data-theme=book] .reading #reader{padding:6px 10px;border:0;box-shadow:none}:root[data-theme=book] .paged #text{height:calc(100dvh - 120px)}
  .tabs{flex-wrap:nowrap!important;gap:0!important}.tabs button{font-size:12px;padding:6px 0;background:none;min-width:0}
  #look,#drawer{inset:auto 0 0 0;width:auto;max-height:72dvh;border-radius:18px 18px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
- #drawer[hidden],#look[hidden]{display:none}#look .row input[type=range]{flex:1}
+ #look .row input[type=range]{flex:1}
  dialog#dlg,dialog#web,dialog#cast,dialog#pv{width:100vw;max-width:100vw;max-height:100dvh;height:100dvh;margin:0;border-radius:0;box-sizing:border-box}
  #dlg>.row:first-child{position:sticky;top:-16px;background:var(--card);z-index:2}.card label.row>input:not([type=checkbox]),.card label.row>select{flex-basis:100%}
  #fab{right:6px;top:auto;bottom:calc(96px + env(safe-area-inset-bottom));grid-template-columns:repeat(4,40px)}#fab.min{opacity:.6}#ribbon{right:10px;height:34px}
@@ -61,7 +61,7 @@ button,.file,#text{touch-action:manipulation}
 /* ===== v20 手机阅读优化 ===== */
 html{-webkit-text-size-adjust:100%}body{overscroll-behavior-y:none}
 #msg{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;background:#000d;color:#fff;padding:6px 14px;border-radius:16px;max-width:86vw;font-size:13px;pointer-events:none}#msg:empty{display:none}
-#scrim{position:fixed;inset:0;z-index:2;background:#0006}
+#scrim{position:fixed;inset:0;z-index:2;background:#0006;transition:opacity .2s}
 body.reading.paged{overflow:hidden;height:100%}
 .reading.paged main{padding:0!important}
 .reading.paged #reader{position:fixed;inset:0;max-width:none!important;margin:0;padding:0!important;border:0!important;box-shadow:none!important}
@@ -87,3 +87,102 @@ body.reading.paged{overflow:hidden;height:100%}
 @media(max-width:360px){#list{grid-template-columns:repeat(2,1fr)}}
 
 body.reading,.reading #reader,.reading #text{touch-action:pan-y}
+
+/* ===== v22 手机端 Bottom Sheet 与交互优化 ===== */
+@media(max-width:700px),(pointer:coarse){
+  /* Bottom Sheet 基础样式 */
+  #look,#drawer{
+    background:var(--card);
+    box-shadow:0 -4px 24px #0004;
+    transition:transform .28s cubic-bezier(.32,.72,0,1),opacity .2s;
+    will-change:transform;
+    overflow:auto;
+    -webkit-overflow-scrolling:touch;
+    padding-top:8px;
+  }
+  #look[hidden],#drawer[hidden]{
+    display:block!important;
+    transform:translateY(110%);
+    opacity:0;
+    pointer-events:none;
+    visibility:hidden;
+  }
+  #look:not([hidden]),#drawer:not([hidden]){
+    transform:translateY(0);
+    opacity:1;
+    pointer-events:auto;
+    visibility:visible;
+  }
+
+  /* 拖拽指示条 */
+  .sheet-handle{
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    height:28px;
+    margin:-8px 0 4px;
+    cursor:grab;
+    touch-action:none;
+    flex-shrink:0;
+  }
+  .sheet-handle i{
+    display:block;
+    width:36px;
+    height:4px;
+    border-radius:2px;
+    background:#8886;
+  }
+  .sheet-handle:active{cursor:grabbing}
+
+  /* 面板打开时工具栏保持可见，并稍微上移避免遮挡 */
+  body.sheet-open footer.bar{
+    transform:none!important;
+    visibility:visible!important;
+  }
+  body.sheet-open #top{
+    transform:none!important;
+    visibility:visible!important;
+  }
+
+  /* 遮罩层级与过渡 */
+  #scrim{
+    z-index:3;
+    background:rgba(0,0,0,.45);
+  }
+  #look,#drawer{z-index:5}
+
+  /* FAB 在面板打开时降低存在感 */
+  body.sheet-open #fab{opacity:.35;pointer-events:none}
+
+  /* 底部工具栏按钮触控优化 */
+  .tabs button{
+    min-height:44px;
+    font-size:12px;
+    gap:2px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    line-height:1.2;
+  }
+
+  /* 目录/外观面板内部滚动区域 */
+  #drawer #items,#look{
+    overscroll-behavior:contain;
+  }
+
+  /* 外观面板标题与关闭提示 */
+  #look h3{
+    margin:4px 0 12px;
+    text-align:center;
+    font-size:16px;
+  }
+
+  /* 安全区域与触控反馈 */
+  button:active,.file:active{transform:scale(.96)}
+}
+
+/* 桌面端隐藏拖拽条 */
+@media(min-width:701px) and (pointer:fine){
+  .sheet-handle{display:none}
+}
