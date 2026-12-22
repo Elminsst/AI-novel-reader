@@ -19,6 +19,7 @@ new MutationObserver(() => {
   document.body.classList.toggle('sheet-open', open);
 }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
 
+// 分页页眉页脚
 let headsKey = '', headsList = [];
 const headIdx = () => {
   const k = (cur && cur.id) + ':' + paras.length;
@@ -35,12 +36,14 @@ setInterval(() => {
   );
 }, 800);
 
+// toast 自动消失
 let toast;
 new MutationObserver(() => {
   clearTimeout(toast);
   toast = setTimeout(() => { if ($('msg')) $('msg').textContent = ''; }, 4000);
 }).observe($('msg'), { childList: true });
 
+// 书架管理入口
 const sheetDlg = Object.assign(document.createElement('dialog'), { id: 'sheet' });
 document.body.append(sheetDlg);
 function manage(card) {
@@ -74,6 +77,7 @@ shelf = () => {
 };
 shelf();
 
+// Bottom Sheet 拖拽关闭
 function enhanceSheet(el) {
   if (!el || el.querySelector('.sheet-handle')) return;
   const handle = document.createElement('div');
@@ -106,6 +110,7 @@ new MutationObserver(() => {
   if (!$('look').hidden) enhanceSheet($('look'));
 }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
 
+// 双指缩放字号
 let pd = 0, base = 0, pinched = false;
 const dist = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
 $('text').addEventListener('touchstart', e => {
@@ -144,6 +149,7 @@ if ($('resync')) $('resync').onclick = () => {
   sync();
 };
 
+// ---------- 可靠唤出底部菜单（touch 轻点）----------
 let tsX = 0, tsY = 0, tsT = 0;
 $('text').addEventListener('touchstart', e => {
   if (e.touches.length !== 1) return;
@@ -158,7 +164,7 @@ $('text').addEventListener('touchend', e => {
   const dx = e.changedTouches[0].clientX - tsX;
   const dy = e.changedTouches[0].clientY - tsY;
   const dt = Date.now() - tsT;
-  if (Math.abs(dx) >= 18 || Math.abs(dy) >= 18 || dt >= 350) return;
+  if (Math.abs(dx) >= 18 || Math.abs(dy) >= 18 || dt >= 350) return; // 非轻点
 
   if (!$('look').hidden || !$('drawer').hidden) {
     closeSheets();
@@ -168,11 +174,13 @@ $('text').addEventListener('touchend', e => {
   $('look').hidden = true;
 }, { passive: true });
 
+// 移动端阻止原 click 再 toggle 一次，避免双击效果
 $('text').addEventListener('click', e => {
   if (!isMobile()) return;
   e.stopImmediatePropagation();
 }, true);
 
+// 面板按钮
 const openPanel = (panel, other) => {
   if (other) other.hidden = true;
   panel.hidden = false;
@@ -211,6 +219,7 @@ addEventListener('keydown', e => {
   }
 });
 
+// ---------- 快捷操作条：跟随 / 自动 / 翻页模式 / 朗读 ----------
 function buildQuickBar() {
   if ($('mquick') || !isMobile()) return;
   const foot = document.querySelector('footer.bar');
