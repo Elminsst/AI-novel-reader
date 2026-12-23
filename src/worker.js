@@ -41,7 +41,8 @@ async function api(req, env, url) {
     const body = await req.json(), legacy = !('books' in body), books = body.books || body, since = body.books ? +body.since || 0 : 0, now = Date.now();
     for (let i = 0; i < 4; i++) {          // etag 乐观锁，避免多端互相覆盖
       const o = await env.R2.get('lib.json'), lib = o ? await o.json() : {};
-      for (const [id, v] of Object.entries(books)) if (/^[\w-]+$/.test(id) && (!lib[id] || v.updated > lib[id].updated)) lib[id] = { ...v, rev: now };
+      for (const k of Object.keys(lib)) if (!lib[k] || typeof lib[k].title !== 'string' || lib[k].id !== k) delete lib[k];   // 清理无效记录
+      for (const [id, v] of Object.entries(books)) if (/^[\w-]+$/.test(id) && v && typeof v.title === 'string' && v.id === id && (!lib[id] || v.updated > lib[id].updated)) lib[id] = { ...v, rev: now };
       const ok = await env.R2.put('lib.json', JSON.stringify(lib), o ? { onlyIf: { etagMatches: o.etag } } : {});
       if (ok) return legacy ? J(lib) : J({ rev: now, books: Object.fromEntries(Object.entries(lib).filter(([, v]) => !since || (v.rev || 0) > since)) });
     }
@@ -50,10 +51,16 @@ async function api(req, env, url) {
   const m = p.match(/^\/api\/book\/([\w-]+)$/);
   if (m) {
     const key = 'books/' + m[1];
-    if (req.method === 'PUT') { await env.R2.put(key, req.body); return J({ ok: 1 }); }
+    if (req.method === 'PUT') {   // 客户端上传 gzip 压缩的正文，节省上传时间
+      const gz = req.headers.get('x-enc') === 'gzip';
+      await env.R2.put(key, req.body, { httpMetadata: { contentType: 'text/plain; charset=utf-8' }, customMetadata: gz ? { enc: 'gzip', raw: String(+req.headers.get('x-raw-size') || '') } : {} });
+      return J({ ok: 1 });
+    }
     if (req.method === 'DELETE') { await env.R2.delete(key); return J({ ok: 1 }); }
     const o = await env.R2.get(key);
-    return o ? new Response(o.body) : J({ error: '云端无此书' }, 404);
+    if (!o) return J({ error: '云端无此书' }, 404);
+    const gz = o.customMetadata?.enc === 'gzip';   // 带 content-type 后，旧的未压缩文本也会被 Cloudflare 自动压缩传输
+    return new Response(o.body, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'private, no-cache', 'x-raw-size': gz ? o.customMetadata.raw || '' : String(o.size), ...(gz ? { 'content-encoding': 'gzip' } : {}) } });
   }
   if (p === '/api/fetch') {
     let target = new URL(url.searchParams.get('url')), r;
@@ -189,8 +196,8 @@ async function api(req, env, url) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
-    if (url.pathname === '/api/ping') return J({ ok: true, pass: !!String(env.PASS || '').trim(), r2: !!env.R2 });
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
+    if (url.pathname === '/api/ping') return J({ ok: true, v: 26, pass: !!String(env.PASS || '').trim(), r2: !!env.R2 });
     try { return await api(req, env, url); } catch (e) { return J({ error: e.message }, 500); }
   }
 };

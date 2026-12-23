@@ -11,7 +11,7 @@ async function db(op, key, val) {
   return new Promise((ok, no) => { const s = d.transaction('k', 'readwrite').objectStore('k'); const r = op === 'put' ? s.put(val, key) : s[op](key); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 }
 async function api(path, opt = {}) {
-  const r = await fetch('/api/' + path, { ...opt, headers: { authorization: 'Bearer ' + encodeURIComponent(S.pass) } });
+  const r = await fetch('/api/' + path, { ...opt, headers: { authorization: 'Bearer ' + encodeURIComponent(S.pass), ...(opt.headers || {}) } });
   if (!r.ok) throw Error((await r.json().catch(() => ({}))).error || r.status);
   return r;
 }
@@ -24,7 +24,7 @@ async function sync() {
     const dirty = (await db('get', 'dirty')) || [];
     for (const id of [...dirty]) {
       const t = await db('get', 't:' + id);
-      if (t != null) await api('book/' + id, { method: 'PUT', body: t });
+      if (t != null) await putBook(id, t);
       await db('put', 'dirty', ((await db('get', 'dirty')) || []).filter(x => x !== id));
     }
     const startedAt = Date.now(), mine = Object.fromEntries(Object.entries(lib).filter(([, b]) => b.updated > (S.pushed || 0)));
@@ -38,6 +38,32 @@ async function sync() {
     if (!$('shelf').hidden) shelf();
     say('已同步');
   } catch (e) { say('离线/未同步：' + e.message); $('sst').textContent = '同步失败：' + e.message; } finally { syncing = false; }
+}
+async function putBook(id, text) {
+  try {   // 优先 gzip 压缩上传；浏览器不支持时退回普通上传
+    const raw = new Blob([text]);
+    const gz = await new Response(raw.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+    return await api('book/' + id, { method: 'PUT', body: gz, headers: { 'x-enc': 'gzip', 'x-raw-size': String(raw.size) } });
+  } catch (e) {
+    if (/^(401|403|5)|密码|PASS/.test(String(e.message))) throw e;
+    return api('book/' + id, { method: 'PUT', body: text });
+  }
+}
+const downloading = new Map();
+function getBook(id, title) {   // 带进度的下载；同一本书同时只下载一次
+  if (downloading.has(id)) return downloading.get(id);
+  const job = (async () => {
+    say(`正在下载《${title}》…`);
+    const r = await api('book/' + id), total = +r.headers.get('x-raw-size') || 0, rd = r.body.getReader(), parts = [];
+    for (let got = 0; ;) {
+      const { done, value } = await rd.read(); if (done) break;
+      parts.push(value); got += value.length;
+      say(`下载《${title}》${total ? Math.min(99, Math.round(got / total * 100)) + '%' : ''}  ${(got / 1048576).toFixed(1)} MB`);
+    }
+    return new Blob(parts).text();
+  })();
+  downloading.set(id, job); job.finally(() => downloading.delete(id));
+  return job;
 }
 async function saveText(id, t) { await db('put', 't:' + id, t); await db('put', 'dirty', [...new Set([...((await db('get', 'dirty')) || []), id])]); }
 
@@ -157,7 +183,7 @@ async function open(id) {
   const b = lib[id];
   let t = await db('get', 't:' + id);
   if (t == null || t.length !== b.len) {
-    try { t = await (await api('book/' + id)).text(); await db('put', 't:' + id, t); }
+    try { t = await getBook(id, b.title); await db('put', 't:' + id, t); }
     catch (e) { if (t == null) throw e; }
   }
   cur = b; paras = split(t); b.n = paras.length;
