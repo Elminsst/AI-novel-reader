@@ -179,7 +179,7 @@ function drawList() {
   }));
   if (!rows.length) $('items').textContent = tab === 'toc' ? '未识别到章节' : '还没有书签';
 }
-const openDrawer = t => { tab = t; $('drawer').hidden = false; drawList(); };
+const openDrawer = t => { tab = t; $('drawer').hidden = false; $('look').hidden = true; drawList(); };
 function addMark() {
   const note = prompt('书签备注（可留空）', ''); if (note === null) return;
   cur.marks = [...getMarks().filter(m => m.i !== cur.pos), { i: cur.pos, note }].sort((a, b) => a.i - b.i);
@@ -377,14 +377,7 @@ async function turn(dir) {
   if (n >= paras.length) await more();
   if (n < paras.length) { jump(n); quiet = Date.now() + 700; document.querySelector(`[data-i="${n}"]`)?.scrollIntoView(); }
 }
-$('text').addEventListener('click', e => {       // 点按翻页模式：两侧翻屏，中间选段
-  if (S.flip !== 'tap') return;
-  const x = e.clientX / innerWidth;
-  if (x < 0.3 || x > 0.7) { e.stopPropagation(); turn(x < 0.3 ? -1 : 1); }
-}, true);
-let sx = 0, sy = 0, st;
-$('text').ontouchstart = e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; };
-$('text').ontouchend = e => { if (Date.now() - (window.justPinched || 0) < 500) return; const dx = e.changedTouches[0].clientX - sx; if (S.flip === 'tap' && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(e.changedTouches[0].clientY - sy)) turn(dx < 0 ? 1 : -1); };
+let st;
 addEventListener('scroll', () => {              // 手动阅读时记录进度
   clearTimeout(st);
   st = setTimeout(() => {
@@ -436,7 +429,7 @@ document.onvisibilitychange = sync; window.ononline = sync; setInterval(sync, 60
 (async () => { apply(); lib = (await db('get', 'lib')) || {}; for (const [k, v] of Object.entries(lib)) if (!v || typeof v.title !== 'string') delete lib[k]; /* 清掉被旧版写坏的记录 */ shelf(); boot(); })();
 
 for (const k of ['fs', 'lh', 'theme', 'flip', 'follow']) { const el = $(k), c = el.type === 'checkbox'; c ? el.checked = S[k] : el.value = S[k]; el.oninput = () => { S[k] = c ? el.checked : el.type === 'range' ? +el.value : el.value; keep(); }; }
-$('lookBtn').onclick = () => $('look').hidden = !$('look').hidden;
+$('lookBtn').onclick = () => { $('drawer').hidden = true; $('look').hidden = !$('look').hidden; };
 $('castBtn').onclick = () => { roles(); $('cast').showModal(); };
 const voices = () => { $('bvoice').replaceChildren(new Option('系统默认', ''), ...speechSynthesis.getVoices().map(v => new Option(`${v.name} (${v.lang})`, v.name))); $('bvoice').value = S.bvoice; };
 speechSynthesis.onvoiceschanged = voices; voices?.();

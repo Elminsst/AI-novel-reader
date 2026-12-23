@@ -12,9 +12,11 @@ export function merge(a, b) {            // 按书合并，updated 新者胜
 const badHost = h => /^(\d+|0x[0-9a-f]+|localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[)|\.(local|internal)$/i.test(h);
 
 async function api(req, env, url) {
-  const want = new TextEncoder().encode('Bearer ' + encodeURIComponent(env.PASS || '')), got = new TextEncoder().encode(req.headers.get('authorization') || '');
+  const pass = String(env.PASS || '').trim();
+  if (!pass) return J({ error: '服务器没有读取到 PASS 密钥：请在 Worker 的“设置 → 变量和机密”中添加（不是“构建”里的变量），保存后重新部署' }, 500);
+  const want = new TextEncoder().encode('Bearer ' + encodeURIComponent(pass)), got = new TextEncoder().encode(req.headers.get('authorization') || '');
   let diff = want.length ^ got.length; for (let i = 0; i < want.length; i++) diff |= want[i] ^ (got[i] || 0);   // 恒定时间比较
-  if (!env.PASS || diff) { await new Promise(ok => setTimeout(ok, 400)); return J({ error: '密码错误' }, 401); }
+  if (diff) { await new Promise(ok => setTimeout(ok, 400)); return J({ error: '密码错误' }, 401); }
   const p = url.pathname;
   const saved = await env.R2.get('cfg.json').then(o => o ? o.json() : {});
   const c = k => saved[k] || env[k] || '';
@@ -27,6 +29,7 @@ async function api(req, env, url) {
     for (const t of ['LLM', 'TTS']) {
       const u = next[t + '_URL'];
       if (u && !/^https:\/\//.test(u)) return J({ error: '接口地址必须以 https:// 开头' }, 400);
+      // 换了接口地址却没填新密钥：清掉旧密钥，避免发给别的服务商
       if (u && u !== c(t + '_URL') && !body[t + '_KEY']?.trim()) next[t + '_KEY'] = '', next['NO_ENV_' + t] = true;
       if (body[t + '_KEY']?.trim()) delete next['NO_ENV_' + t];
     }
@@ -36,7 +39,7 @@ async function api(req, env, url) {
   const key_ = t => saved['NO_ENV_' + t] ? '' : c(t + '_KEY');
   if (p === '/api/sync' && req.method === 'POST') {
     const body = await req.json(), legacy = !('books' in body), books = body.books || body, since = body.books ? +body.since || 0 : 0, now = Date.now();
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 4; i++) {          // etag 乐观锁，避免多端互相覆盖
       const o = await env.R2.get('lib.json'), lib = o ? await o.json() : {};
       for (const [id, v] of Object.entries(books)) if (/^[\w-]+$/.test(id) && (!lib[id] || v.updated > lib[id].updated)) lib[id] = { ...v, rev: now };
       const ok = await env.R2.put('lib.json', JSON.stringify(lib), o ? { onlyIf: { etagMatches: o.etag } } : {});
@@ -57,7 +60,7 @@ async function api(req, env, url) {
     for (let i = 0; i < 5; i++) {
       if (!/^https?:$/.test(target.protocol) || badHost(target.hostname)) return J({ error: '不允许的地址' }, 400);
       const proxy = c('FETCH_PROXY'), real = proxy && /^https:\/\//.test(proxy) && proxy.includes('{url}') ? proxy.replace('{url}', encodeURIComponent(target.href)) : target;
-      for (let t = 0; t < 3; t++) {
+      for (let t = 0; t < 3; t++) {   // 被限流（429/503）时退避重试
         r = await fetch(real, { redirect: 'manual', headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36', accept: 'text/html,application/xhtml+xml', 'accept-language': 'zh-CN,zh;q=0.9', referer: target.origin + '/' } });
         if (r.status !== 429 && r.status !== 503) break;
         await new Promise(ok => setTimeout(ok, Math.min(3000, (+r.headers.get('retry-after') || t + 1) * 1000)));
@@ -73,7 +76,7 @@ async function api(req, env, url) {
     const html = new TextDecoder(cs ? (/big5/i.test(cs) ? 'big5' : 'gb18030') : 'utf-8').decode(buf);
     return J({ html, url: target.href });
   }
-  if (p === '/api/vlib') {
+  if (p === '/api/vlib') {   // Fish 公开音色库（不需要密钥，避免无效密钥导致 401）
     const q = url.searchParams, id = q.get('id');
     const toV = x => ({ id: x._id, title: x.title || x._id, tags: (x.tags || []).slice(0, 5), sample: x.samples?.[0]?.audio || '', lang: x.visibility !== 'private' ? x.languages?.[0] || '' : '', n: x.task_count || 0 });
     if (id) {
@@ -171,7 +174,7 @@ async function api(req, env, url) {
     const hit = await env.R2.get(key);
     if (hit) return new Response(hit.body, { headers: { 'content-type': type } });
     const fishHost = /fish\.audio/.test(c('TTS_URL')), bare = c('TTS_MODEL').replace(/^fish-audio\//, '');
-    const model = fishHost ? (fish ? bare : 'fish-audio/' + bare) : c('TTS_MODEL');
+    const model = fishHost ? (fish ? bare : 'fish-audio/' + bare) : c('TTS_MODEL');   // Fish 兼容接口要求带 fish-audio/ 前缀
     const body = fish ? { text: tone ? `[${tone}] ${text}` : text, reference_id: voice || undefined, format, prosody: { speed } }
       : { model, input: fishHost && tone ? `[${tone}] ${text}` : text, ...(voice ? { voice } : fishHost ? {} : { voice: 'alloy' }), response_format: format, ...(speed !== 1 ? { speed } : {}), ...(!fishHost && tone && /gpt-/.test(model) ? { instructions: tone } : {}) };
     if (!key_('TTS')) return J({ error: '请先在设置里填写 TTS 密钥' }, 400);
@@ -187,6 +190,7 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    if (url.pathname === '/api/ping') return J({ ok: true, pass: !!String(env.PASS || '').trim(), r2: !!env.R2 });
     try { return await api(req, env, url); } catch (e) { return J({ error: e.message }, 500); }
   }
 };

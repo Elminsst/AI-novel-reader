@@ -6,12 +6,11 @@ async function boot() {
   sync();   // 离线时直接用本地缓存
 }
 $('lf').onsubmit = async e => {
-  e.preventDefault(); S.pass = $('pass').value;
+  e.preventDefault(); S.pass = $('pass').value.trim();
   try { await api('config'); keep(); $('login').hidden = true; sync(); } catch (x) { S.pass = ''; $('le').textContent = x.message; }
 };
 $('logout').onclick = () => { stop(); S.pass = ''; keep(); $('pass').value = ''; $('dlg').close(); showLogin(); };
 // 阅读界面：点正文中间呼出菜单
-$('text').addEventListener('click', e => { const x = e.clientX / innerWidth; if (S.flip === 'tap' && (x < .3 || x > .7)) return; document.body.classList.toggle('menu'); $('look').hidden = true; });
 const heads = () => paras.flatMap((p, i) => p.length < 40 && /^(第.{1,9}[章节回卷]|chapter\s*\d+)/i.test(p) ? [i] : []);
 const chapter = d => { const c = heads(), here = c.filter(i => i <= cur.pos).pop() ?? 0; const t = d < 0 ? c.filter(i => i < here).pop() ?? 0 : d > 0 ? c.find(i => i > cur.pos) : here; t === undefined ? more() : jump(t); };
 $('pc').onclick = () => chapter(-1); $('nc').onclick = () => chapter(1);
@@ -138,3 +137,7 @@ roles = () => {
   $('roles').prepend(info, bar);
 };
 if (matchMedia('(max-width:700px)').matches || matchMedia('(pointer:coarse)').matches) $('fab').classList.add('min');
+
+// 登录页：显示密码开关 + 服务器配置状态
+$('eye').onchange = () => $('pass').type = $('eye').checked ? 'text' : 'password';
+fetch('/api/ping').then(r => r.json()).then(d => { $('ls').textContent = d.pass && d.r2 ? '' : `服务器状态：${d.pass ? 'PASS 已配置' : 'PASS 未读取到'}；${d.r2 ? 'R2 已绑定' : 'R2 未绑定'}`; }).catch(() => { $('ls').textContent = '无法连接服务器，请检查网络'; });
