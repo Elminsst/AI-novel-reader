@@ -62,7 +62,7 @@ const opened = open;
 open = async id => { seg = 0; document.body.classList.remove('menu'); await opened(id); if (S.pre) analyze(Math.floor(cur.pos / BATCH) * BATCH).catch(e => say(e.message)); if (S.autoplay) play(); };
 setInterval(() => { $('fab').hidden = !cur || !S.float; if (cur) { $('seek').max = paras.length - 1; if (document.activeElement !== $('seek')) $('seek').value = cur.pos; } }, 500);
 // 同步包
-$('exp').onclick = async () => { const texts = {}; for (const id in lib) texts[id] = await db('get', 't:' + id); const { pass, ...settings } = S; const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([JSON.stringify({ lib, texts, settings })])); l.download = '声阅同步包.json'; l.click(); };
+$('exp').onclick = async () => { const texts = {}; for (const id in lib) texts[id] = await db('get', 't:' + id); const { pass, customLLM, llmLocal, ...settings } = S; const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([JSON.stringify({ lib, texts, settings })])); l.download = '声阅同步包.json'; l.click(); };
 $('imp').onchange = async e => {
   try {
     const d = JSON.parse(await e.target.files[0].text());

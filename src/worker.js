@@ -2,7 +2,9 @@ const J = (d, s = 200) => Response.json(d, { status: s });
 const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
 const KEYS = ['LLM_URL', 'LLM_MODEL', 'LLM_KEY', 'TTS_PROVIDER', 'TTS_URL', 'TTS_MODEL', 'TTS_KEY', 'TTS_AUDIO', 'SEARCH_KEY', 'FETCH_PROXY'];
 const trim = u => u.replace(/\/+$/, '');
-const llmUrl = u => /completions$/.test(u) ? u : trim(u).replace(/\/v1$/, '') + '/v1/chat/completions';
+const hasVer = u => /\/v\d/.test(u.replace(/^https?:\/\/[^/]+/, ''));   // 路径里已带版本号（/v1、/v1beta、/paas/v4 …）
+const llmUrl = u => /\/chat\/completions\/?$/.test(u) ? trim(u) : trim(u) + (hasVer(u) ? '' : '/v1') + '/chat/completions';
+const modelsUrl = u => { const b = trim(u).replace(/\/chat\/completions$/, ''); return b + (hasVer(b) ? '' : '/v1') + '/models'; };
 const ttsUrl = (u, fish) => /\/(speech|tts)$/.test(u) ? u : trim(u).replace(/\/v1$/, '') + (fish ? '/v1/tts' : (/fish\.audio/.test(u) ? '/compat' : '') + '/v1/audio/speech');
 export function merge(a, b) {            // 按书合并，updated 新者胜
   const out = { ...a };
@@ -37,6 +39,12 @@ async function api(req, env, url) {
     return J({ ok: 1 });
   }
   const key_ = t => saved['NO_ENV_' + t] ? '' : c(t + '_KEY');
+  const dec = s => { try { return decodeURIComponent(s || ''); } catch { return ''; } };
+  const ov = (() => {   // 本机自定义接口：地址和密钥只随本次请求传入，服务器不保存
+    const u = dec(req.headers.get('x-llm-url')); if (!u) return null;
+    try { const x = new URL(u); if (x.protocol !== 'https:' || badHost(x.hostname)) return null; } catch { return null; }
+    return { url: u, key: req.headers.get('x-llm-key') || '', model: dec(req.headers.get('x-llm-model')) };
+  })();
   if (p === '/api/sync' && req.method === 'POST') {
     const body = await req.json(), legacy = !('books' in body), books = body.books || body, since = body.books ? +body.since || 0 : 0, now = Date.now();
     for (let i = 0; i < 4; i++) {          // etag 乐观锁，避免多端互相覆盖
@@ -104,9 +112,9 @@ async function api(req, env, url) {
   if (p === '/api/models' || p === '/api/voices') {
     const t = url.searchParams.get('t') === 'LLM' ? 'LLM' : 'TTS';
     const base = trim(c(t + '_URL')).replace(/\/(v1\/)?(compat\/)?(chat\/completions|audio\/speech|tts)$/, '').replace(/\/(compat|v1)$/, '').replace(/\/compat$/, '');
-    const to = p === '/api/voices' ? 'https://api.fish.audio/model?page_size=10&sort_by=score&language=zh&title=' + encodeURIComponent(url.searchParams.get('q') || '') : base + '/v1/models';
+    const to = p === '/api/voices' ? 'https://api.fish.audio/model?page_size=10&sort_by=score&language=zh&title=' + encodeURIComponent(url.searchParams.get('q') || '') : (t === 'LLM' ? modelsUrl(ov ? ov.url : c('LLM_URL')) : base + '/v1/models');
     if (p === '/api/voices' && !/^https:\/\/api\.fish\.audio/.test(c('TTS_URL'))) return J({ error: '音色搜索仅支持 Fish Audio' }, 400);
-    const r = await fetch(to, { headers: { authorization: 'Bearer ' + key_(t) } });
+    const r = await fetch(to, { headers: { authorization: 'Bearer ' + (t === 'LLM' && ov ? ov.key : key_(t)) } });
     if (!r.ok) return J({ error: '接口返回 ' + r.status }, 502);
     const d = await r.json();
     return J((d.data || d.items || []).map(x => ({ id: x.id || x._id, name: x.title || x.id })));
@@ -167,10 +175,11 @@ async function api(req, env, url) {
   }
   if (p === '/api/llm') {
     const { messages } = await req.json();
-    if (!key_('LLM')) return J({ error: '请先在设置里填写 LLM 密钥' }, 400);
-    const r = await fetch(llmUrl(c('LLM_URL')), { method: 'POST', headers: { authorization: 'Bearer ' + key_('LLM'), 'content-type': 'application/json' },
-      body: JSON.stringify({ model: c('LLM_MODEL'), messages, temperature: 0 }) });
-    if (!r.ok) return J({ error: 'LLM ' + r.status + ' ' + (await r.text()).slice(0, 200) + (r.status === 401 ? `（密钥末 4 位 ${key_('LLM').slice(-4)}）` : '') }, 502);
+    const lk = ov ? ov.key : key_('LLM');
+    if (!lk) return J({ error: '请先在设置里填写 LLM 密钥' }, 400);
+    const r = await fetch(llmUrl(ov ? ov.url : c('LLM_URL')), { method: 'POST', headers: { authorization: 'Bearer ' + lk, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: ov?.model || c('LLM_MODEL'), messages, temperature: 0 }) });
+    if (!r.ok) return J({ error: 'LLM ' + r.status + ' ' + (await r.text()).slice(0, 200) + (r.status === 401 ? `（密钥末 4 位 ${lk.slice(-4)}）` : '') }, 502);
     return J({ text: (await r.json()).choices[0].message.content });
   }
   if (p === '/api/tts') {
@@ -197,7 +206,7 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
-    if (url.pathname === '/api/ping') return J({ ok: true, v: 26, pass: !!String(env.PASS || '').trim(), r2: !!env.R2 });
+    if (url.pathname === '/api/ping') return J({ ok: true, v: 27, pass: !!String(env.PASS || '').trim(), r2: !!env.R2 });
     try { return await api(req, env, url); } catch (e) { return J({ error: e.message }, 500); }
   }
 };

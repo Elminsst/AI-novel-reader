@@ -25,8 +25,8 @@ function derive() {   // 由当前真实状态推导出遮罩、样式类和返�
   now.forEach(id => { if (!opened.includes(id)) opened.push(id); });
   opened = opened.filter(id => now.includes(id));
   if (now.length > 1) { const keep = opened.at(-1); now.forEach(id => { if (id !== keep) $(id).hidden = true; }); return; }   // 同时只开一个面板
-  const any = now.length > 0 || $('dlg').open;
-  if (scrim.hidden === any) scrim.hidden = !any;
+  const any = now.length > 0 || $('dlg').open, modalNow = now.some(id => id !== 'look') || $('dlg').open;   // 外观面板不压暗、不拦截正文
+  if (scrim.hidden === modalNow) scrim.hidden = !modalNow;
   body.classList.toggle('sheet-open', any);
   if (any && !pushed) { history.pushState({ ov: 1 }, ''); pushed = true; }          // 安卓返回键先关面板
   if (!any && pushed) { pushed = false; if (history.state?.ov) history.back(); }
@@ -42,8 +42,10 @@ const sheetDlg = el('dialog', { id: 'sheet' }); body.append(sheetDlg);
 let down = null, lastTap = 0, tapT = 0;
 T.addEventListener('pointerdown', e => { down = (e.pointerType === 'mouse' && e.button) ? null : { x: e.clientX, y: e.clientY, t: Date.now() }; });
 T.addEventListener('pointercancel', () => { down = null; });
+const modal = () => $('dlg').open || ['drawer', 'more'].includes(sheetOpen());
 const tapAt = (x, inText) => {
-  if (UI.anyOverlay()) return UI.closeAll();                       // 1) 有面板：只关面板
+  if (modal()) return UI.closeAll();                               // 1) 目录/更多/设置：点空白只关它们
+  if (sheetOpen() === 'look') return;                              //    外观面板常驻：点正文不会关闭，方便边调边看
   if (body.classList.contains('menu')) return setMenu(false);      // 2) 菜单在：只收起菜单
   if (inText && S.flip === 'tap' && (x < .25 || x > .75)) return turn(x < .25 ? -1 : 1);   // 3) 两侧翻页
   setMenu(true);                                                   // 4) 中间 / 页眉页脚空白：呼出菜单
@@ -52,7 +54,7 @@ T.addEventListener('pointerup', e => {
   if (!down) return; const d = down; down = null;
   if (Date.now() - (window.justPinched || 0) < 500) return;
   const dx = e.clientX - d.x, dy = e.clientY - d.y;
-  if (S.flip === 'tap' && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) return UI.anyOverlay() || turn(dx < 0 ? 1 : -1);
+  if (S.flip === 'tap' && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) return modal() || turn(dx < 0 ? 1 : -1);
   if (Math.hypot(dx, dy) > 12 || Date.now() - d.t > 450 || String(getSelection())) return;   // 不是轻点（滚动、长按、选字）
   tapAt(e.clientX / innerWidth, true);
 });
@@ -70,6 +72,15 @@ T.addEventListener('contextmenu', e => {
   sheetDlg.showModal();
 });
 T.addEventListener('dblclick', () => clearTimeout(tapT));
+$('lookx').onclick = () => { $('look').hidden = true; };
+// 电脑：鼠标滚轮翻页（分页模式下页面本身不滚动）
+let wheelLock = 0, wheelAcc = 0;
+addEventListener('wheel', e => {
+  if (!cur || !body.classList.contains('paged') || modal() || e.ctrlKey || e.target.closest?.('#look,#drawer,#more,dialog,#top,footer')) return;
+  e.preventDefault(); wheelAcc += e.deltaY;
+  if (Date.now() < wheelLock || Math.abs(wheelAcc) < 40) return;
+  const d = wheelAcc > 0 ? 1 : -1; wheelAcc = 0; wheelLock = Date.now() + 380; turn(d);
+}, { passive: false });
 // 双指缩放调字号
 let pd = 0, base = 0, pinched = false;
 const dist = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
@@ -108,7 +119,7 @@ new MutationObserver(() => { if (dlg.open && COARSE) view('menu'); }).observe(dl
 $('castBtn').onclick = () => { UI.closeSheets(); $('cfg').click(); roles(); const i = cards.findIndex(c => c.querySelector('#roles')); setTimeout(() => { if (COARSE) view(i); else $('roles').scrollIntoView(); }, 0); };
 // ---------- 诊断信息（遇到问题时在 设置 里查看）----------
 smenu.append(el('button', { className: 'sitem', textContent: '诊断信息  ›', onclick: () => {
-  const info = [`版本 v26 · ${COARSE ? '触屏' : '鼠标'} · 视口 ${innerWidth}×${innerHeight} · 屏幕 ${screen.width}`, `翻页 ${S.mode}/${S.flip} · 双栏 ${S.dual} · 悬浮窗 ${S.float}`, `书籍 ${cur ? cur.title + ' pos=' + cur.pos : '未打开'} · 本机 ${Object.keys(lib).length} 条`, `菜单 ${body.classList.contains('menu')} · 面板 ${sheetOpen() || '无'}`, `错误记录（${(window.__errs || []).length}）:`, ...(window.__errs || []).slice(-8)].join('\n');
+  const info = [`版本 v27 · ${COARSE ? '触屏' : '鼠标'} · 视口 ${innerWidth}×${innerHeight} · 屏幕 ${screen.width}`, `翻页 ${S.mode}/${S.flip} · 双栏 ${S.dual} · 悬浮窗 ${S.float}`, `书籍 ${cur ? cur.title + ' pos=' + cur.pos : '未打开'} · 本机 ${Object.keys(lib).length} 条`, `菜单 ${body.classList.contains('menu')} · 面板 ${sheetOpen() || '无'}`, `错误记录（${(window.__errs || []).length}）:`, ...(window.__errs || []).slice(-8)].join('\n');
   sheetDlg.replaceChildren(el('h4', { textContent: '诊断信息' }), el('pre', { textContent: info, style: 'white-space:pre-wrap;font-size:12px;user-select:text' }), btn('复制', () => navigator.clipboard?.writeText(info).then(() => say('已复制'))), btn('关闭', () => sheetDlg.close()));
   sheetDlg.showModal();
 } }));

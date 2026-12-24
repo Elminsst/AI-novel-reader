@@ -109,3 +109,5 @@ html.touch dialog#web,html.touch dialog#pv,html.touch dialog#share,html.touch di
 html.touch #text{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 html.touch #cbar button{width:44px}
 #sheet pre{max-height:50dvh;overflow:auto;margin:6px}
+
+#scrim{background:#0003}#look{box-shadow:-2px 0 14px #0003}#llmNote{flex:1}

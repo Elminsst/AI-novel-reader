@@ -10,8 +10,10 @@ async function db(op, key, val) {
   const d = await dbp;
   return new Promise((ok, no) => { const s = d.transaction('k', 'readwrite').objectStore('k'); const r = op === 'put' ? s.put(val, key) : s[op](key); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 }
+const localLLM = () => S.llmLocal && (S.customLLM || []).find(x => x.name === S.llmLocal);
+const llmHdr = p => { const l = /^(llm|models\?t=LLM)/.test(p) && localLLM(); return l ? { 'x-llm-url': encodeURIComponent(l.url), 'x-llm-key': l.key, 'x-llm-model': encodeURIComponent(l.model || '') } : {}; };
 async function api(path, opt = {}) {
-  const r = await fetch('/api/' + path, { ...opt, headers: { authorization: 'Bearer ' + encodeURIComponent(S.pass), ...(opt.headers || {}) } });
+  const r = await fetch('/api/' + path, { ...opt, headers: { authorization: 'Bearer ' + encodeURIComponent(S.pass), ...llmHdr(path), ...(opt.headers || {}) } });
   if (!r.ok) throw Error((await r.json().catch(() => ({}))).error || r.status);
   return r;
 }
